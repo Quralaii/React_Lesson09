@@ -1,4 +1,4 @@
-import { Boxes, CalendarClock, Package, Skull, TriangleAlert, Wallet } from 'lucide-react'
+import { Boxes, CalendarClock, CalendarX, Package, TriangleAlert, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -54,7 +54,7 @@ export function KpiCards({ stats }: { stats: Stats }) {
       <Kpi
         title="Просрочено"
         value={num(stats.expired)}
-        icon={<Skull className="size-4" />}
+        icon={<CalendarX className="size-4" />}
         accent={stats.expired > 0}
       >
         {stats.expired > 0
