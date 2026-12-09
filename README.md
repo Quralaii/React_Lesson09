@@ -28,6 +28,30 @@ Worker отдаёт начальные демо-данные на `GET /api/inve
 - `SearchInput` и `FilterSelect` — контролируемые поля: значение хранит родитель
   (`value` + `onChange`), например фильтры в `ProductsTable`
 
+## Дерево компонентов
+
+```
+App                      состояние: useWarehouse, move
+├─ Header                каркас, children = кнопки справа
+│  ├─ Button «Сбросить демо»
+│  ├─ AddProductDialog   состояние: open
+│  │  └─ ProductForm     состояние: поля формы
+│  │     └─ FormField → Input / FilterSelect   (контролируемые поля)
+│  └─ ThemeToggle
+├─ Main                  каркас, children = основное содержимое
+│  ├─ KpiCards → Kpi × 6                 (children = пояснение)
+│  ├─ MovementsChart → Panel             (children = график)
+│  ├─ CategoryChart → Panel
+│  ├─ ProductsTable      состояние: query, category, status
+│  │  └─ Panel (toolbar: SearchInput, FilterSelect × 2; children: Table → ExpiryCell)
+│  ├─ ExpiryCard → Panel
+│  ├─ LowStockCard → Panel
+│  └─ RecentMovements → Panel
+├─ Footer                каркас
+└─ MovementDialog        состояние: qty, note
+   └─ FormField × 2 → Input
+```
+
 ## Скрипты
 
 - `npm run dev` — dev-сервер (фронтенд + Worker)
