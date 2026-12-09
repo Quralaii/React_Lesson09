@@ -12,19 +12,14 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import type { NewProduct } from '@/hooks/use-warehouse'
 import { CATEGORIES, type Category } from '../../../shared/types'
+import { FilterSelect, type Option } from './filter-select'
+import { FormField } from './form-field'
 
-const categoryItems = CATEGORIES.map((c) => ({ value: c, label: c }))
+const categoryOptions: Option<Category>[] = CATEGORIES.map((c) => ({ value: c, label: c }))
 
+/** Контролируемое текстовое/числовое поле: FormField (подпись) + Input как `children`. */
 function Field({
   label,
   id,
@@ -41,8 +36,7 @@ function Field({
   placeholder?: string
 }) {
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <FormField label={label} htmlFor={id}>
       <Input
         id={id}
         type={type}
@@ -51,7 +45,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
+    </FormField>
   )
 }
 
@@ -105,25 +99,14 @@ function ProductForm({
       <Field label="Название" id="p-name" value={name} onChange={setName} placeholder="Например: Йогурт 125 г" />
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="grid gap-2">
-          <Label>Категория</Label>
-          <Select
-            items={categoryItems}
+        <FormField label="Категория">
+          <FilterSelect
             value={category}
-            onValueChange={(v) => v && setCategory(v as Category)}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {categoryItems.map((c) => (
-                <SelectItem key={c.value} value={c.value}>
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+            onChange={setCategory}
+            options={categoryOptions}
+            className="w-full"
+          />
+        </FormField>
         <Field label="Ед. измерения" id="p-unit" value={unit} onChange={setUnit} />
       </div>
 
@@ -134,15 +117,14 @@ function ProductForm({
         <Field label="Минимальный остаток" id="p-min" type="number" value={minStock} onChange={setMinStock} />
       </div>
 
-      <div className="grid gap-2">
-        <Label htmlFor="p-expiry">Срок годности (необязательно)</Label>
+      <FormField label="Срок годности (необязательно)" htmlFor="p-expiry">
         <Input
           id="p-expiry"
           type="date"
           value={expiryDate}
           onChange={(e) => setExpiryDate(e.target.value)}
         />
-      </div>
+      </FormField>
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>

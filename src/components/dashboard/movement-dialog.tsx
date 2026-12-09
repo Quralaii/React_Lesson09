@@ -10,9 +10,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { num } from '@/lib/format'
 import type { MovementType, Product } from '../../../shared/types'
+import { FormField } from './form-field'
 
 interface Props {
   product: Product | null
@@ -50,8 +50,11 @@ export function MovementDialog({ product, type, onClose, onSubmit }: Props) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-2">
-            <Label htmlFor="qty">Количество, {product?.unit}</Label>
+          <FormField
+            label={`Количество, ${product?.unit ?? ''}`}
+            htmlFor="qty"
+            error={tooMuch ? 'Нельзя списать больше, чем есть на складе.' : undefined}
+          >
             <Input
               id="qty"
               type="number"
@@ -62,20 +65,16 @@ export function MovementDialog({ product, type, onClose, onSubmit }: Props) {
               value={qty}
               onChange={(e) => setQty(e.target.value)}
             />
-            {tooMuch && (
-              <p className="text-destructive text-xs">Нельзя списать больше, чем есть на складе.</p>
-            )}
-          </div>
+          </FormField>
 
-          <div className="grid gap-2">
-            <Label htmlFor="note">Комментарий</Label>
+          <FormField label="Комментарий" htmlFor="note">
             <Input
               id="note"
               placeholder={type === 'in' ? 'Например: поставка' : 'Например: продажа'}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-          </div>
+          </FormField>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

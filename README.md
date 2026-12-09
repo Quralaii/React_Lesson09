@@ -17,8 +17,16 @@ Vite 8 + React 19 + TypeScript + Tailwind 4 + shadcn/ui, Worker на Cloudflare
 
 Worker отдаёт начальные демо-данные на `GET /api/inventory`
 (`worker/seed.ts`). После первой загрузки состояние склада хранится в `localStorage`
-браузера (ключ `warehouse-v3`), кнопка «Сбросить демо» загружает данные заново.
+браузера (ключ `warehouse-v4`), кнопка «Сбросить демо» загружает данные заново.
 Общей базы данных нет: у каждого пользователя свой склад.
+
+## Компоненты: children и контролируемые поля
+
+- `Panel` (`components/dashboard/panel.tsx`) — карточка с заголовком, тело передаётся как `children`
+- `FormField` — подпись + поле + ошибка, само поле передаётся как `children`
+- `Kpi` в `kpi-cards.tsx` — пояснение под значением передаётся как `children`
+- `SearchInput` и `FilterSelect` — контролируемые поля: значение хранит родитель
+  (`value` + `onChange`), например фильтры в `ProductsTable`
 
 ## Скрипты
 

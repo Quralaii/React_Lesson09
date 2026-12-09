@@ -1,17 +1,8 @@
-import { ArrowDownToLine, ArrowUpFromLine, Search, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Table,
   TableBody,
@@ -30,12 +21,18 @@ import {
   stockStatus,
 } from '@/lib/warehouse'
 import { CATEGORIES, type MovementType, type Product } from '../../../shared/types'
+import { FilterSelect, type Option } from './filter-select'
+import { Panel } from './panel'
+import { SearchInput } from './search-input'
 
-const categoryItems = [
+type CategoryFilter = 'all' | Product['category']
+type StatusFilter = 'all' | 'low' | 'out' | 'ok' | 'expired' | 'soon'
+
+const categoryOptions: Option<CategoryFilter>[] = [
   { value: 'all', label: 'Все категории' },
   ...CATEGORIES.map((c) => ({ value: c, label: c })),
 ]
-const statusItems = [
+const statusOptions: Option<StatusFilter>[] = [
   { value: 'all', label: 'Любой статус' },
   { value: 'low', label: STATUS_LABEL.low },
   { value: 'out', label: STATUS_LABEL.out },
@@ -44,7 +41,7 @@ const statusItems = [
   { value: 'soon', label: 'Истекает в течение месяца' },
 ]
 
-function matchesStatus(p: Product, status: string) {
+function matchesStatus(p: Product, status: StatusFilter) {
   if (status === 'all') return true
   if (status === 'expired' || status === 'soon') return expiryStatus(p) === status
   return stockStatus(p) === status
@@ -83,9 +80,10 @@ interface Props {
 }
 
 export function ProductsTable({ products, onMove, onRemove }: Props) {
+  // Состояние фильтров живёт здесь, а поля ввода только показывают его и сообщают об изменениях.
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('all')
-  const [status, setStatus] = useState('all')
+  const [category, setCategory] = useState<CategoryFilter>('all')
+  const [status, setStatus] = useState<StatusFilter>('all')
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -98,126 +96,107 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
   }, [products, query, category, status])
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Товары на складе</CardTitle>
-        <CardDescription>
-          Показано {rows.length} из {products.length}
-        </CardDescription>
+    <Panel
+      title="Товары на складе"
+      description={`Показано ${rows.length} из ${products.length}`}
+      toolbar={
         <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-          <div className="relative flex-1">
-            <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-            <Input
-              className="pl-8"
-              placeholder="Поиск по названию или артикулу"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-          <Select items={categoryItems} value={category} onValueChange={(v) => setCategory(v ?? 'all')}>
-            <SelectTrigger className="sm:w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {categoryItems.map((c) => (
-                <SelectItem key={c.value} value={c.value}>
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select items={statusItems} value={status} onValueChange={(v) => setStatus(v ?? 'all')}>
-            <SelectTrigger className="sm:w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {statusItems.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Поиск по названию или артикулу"
+          />
+          <FilterSelect
+            value={category}
+            onChange={setCategory}
+            options={categoryOptions}
+            className="sm:w-52"
+          />
+          <FilterSelect
+            value={status}
+            onChange={setStatus}
+            options={statusOptions}
+            className="sm:w-52"
+          />
         </div>
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
+      }
+    >
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Товар</TableHead>
+            <TableHead className="hidden xl:table-cell">Категория</TableHead>
+            <TableHead className="hidden text-right 2xl:table-cell">Цена</TableHead>
+            <TableHead className="text-right">Остаток</TableHead>
+            <TableHead>Статус</TableHead>
+            <TableHead>Срок годности</TableHead>
+            <TableHead className="text-right">Действия</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && (
             <TableRow>
-              <TableHead>Товар</TableHead>
-              <TableHead className="hidden xl:table-cell">Категория</TableHead>
-              <TableHead className="hidden text-right 2xl:table-cell">Цена</TableHead>
-              <TableHead className="text-right">Остаток</TableHead>
-              <TableHead>Статус</TableHead>
-              <TableHead>Срок годности</TableHead>
-              <TableHead className="text-right">Действия</TableHead>
+              <TableCell colSpan={7} className="text-muted-foreground h-24 text-center">
+                Ничего не найдено
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7}className="text-muted-foreground h-24 text-center">
-                  Ничего не найдено
+          )}
+          {rows.map((p) => {
+            const s = stockStatus(p)
+            return (
+              <TableRow key={p.id}>
+                <TableCell>
+                  <div className="font-medium">{p.name}</div>
+                  <div className="text-muted-foreground text-xs">{p.sku}</div>
+                </TableCell>
+                <TableCell className="hidden xl:table-cell">{p.category}</TableCell>
+                <TableCell className="hidden text-right 2xl:table-cell">{money(p.price)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {num(p.stock)} {p.unit}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={STATUS_VARIANT[s]}>{STATUS_LABEL[s]}</Badge>
+                </TableCell>
+                <TableCell>
+                  <ExpiryCell product={p} />
+                </TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title="Приход"
+                      aria-label={`Приход: ${p.name}`}
+                      onClick={() => onMove(p, 'in')}
+                    >
+                      <ArrowDownToLine className="size-4" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title="Расход"
+                      aria-label={`Расход: ${p.name}`}
+                      disabled={p.stock === 0}
+                      onClick={() => onMove(p, 'out')}
+                    >
+                      <ArrowUpFromLine className="size-4" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title="Удалить"
+                      aria-label={`Удалить: ${p.name}`}
+                      onClick={() => onRemove(p)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
-            )}
-            {rows.map((p) => {
-              const s = stockStatus(p)
-              return (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    <div className="font-medium">{p.name}</div>
-                    <div className="text-muted-foreground text-xs">{p.sku}</div>
-                  </TableCell>
-                  <TableCell className="hidden xl:table-cell">{p.category}</TableCell>
-                  <TableCell className="hidden text-right 2xl:table-cell">{money(p.price)}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {num(p.stock)} {p.unit}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={STATUS_VARIANT[s]}>{STATUS_LABEL[s]}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <ExpiryCell product={p} />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title="Приход"
-                        aria-label={`Приход: ${p.name}`}
-                        onClick={() => onMove(p, 'in')}
-                      >
-                        <ArrowDownToLine className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title="Расход"
-                        aria-label={`Расход: ${p.name}`}
-                        disabled={p.stock === 0}
-                        onClick={() => onMove(p, 'out')}
-                      >
-                        <ArrowUpFromLine className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title="Удалить"
-                        aria-label={`Удалить: ${p.name}`}
-                        onClick={() => onRemove(p)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </Panel>
   )
 }
