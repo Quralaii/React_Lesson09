@@ -1,16 +1,20 @@
+import { buildSeed } from './seed'
+
 export default {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
 
-    if (url.pathname.startsWith('/api/')) {
-      return Response.json({
-        message: 'Hello from Cloudflare Worker!',
-        path: url.pathname,
-        time: new Date().toISOString(),
+    // Начальные данные склада. Дальше клиент хранит состояние в localStorage.
+    if (url.pathname === '/api/inventory') {
+      return Response.json(buildSeed(), {
+        headers: { 'Cache-Control': 'no-store' },
       })
     }
 
-    // Everything else is served from static assets (SPA fallback).
-    return new Response(null, { status: 404 })
+    if (url.pathname === '/api/health') {
+      return Response.json({ ok: true })
+    }
+
+    return Response.json({ error: 'Not found' }, { status: 404 })
   },
 } satisfies ExportedHandler

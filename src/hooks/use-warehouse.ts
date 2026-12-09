@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useState } from 'react'
+
+import type {
+  InventorySnapshot,
+  MovementType,
+  Product,
+} from '../../shared/types'
+
+const STORAGE_KEY = 'warehouse-v1'
+
+function loadSaved(): InventorySnapshot | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as InventorySnapshot) : null
+  } catch {
+    return null
+  }
+}
+
+export type NewProduct = Omit<Product, 'id' | 'sku'>
+
+export function useWarehouse() {
+  const [data, setData] = useState<InventorySnapshot | null>(loadSaved)
+  const [error, setError] = useState<string | null>(null)
+
+  // Начальные данные приходят из Worker (/api/inventory).
+  const loadSeed = useCallback(async () => {
+    setError(null)
+    try {
+      const res = await fetch('/api/inventory')
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setData((await res.json()) as InventorySnapshot)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось загрузить данные')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!loadSaved()) void loadSeed()
+  }, [loadSeed])
+
+  // Дальше состояние живёт в localStorage браузера.
+  useEffect(() => {
+    if (data) localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+  }, [data])
+
+  const applyMovement = useCallback(
+    (productId: string, type: MovementType, qty: number, note: string) => {
+      setData((prev) => {
+        const product = prev?.products.find((p) => p.id === productId)
+        if (!prev || !product || qty <= 0) return prev
+        if (type === 'out' && qty > product.stock) return prev
+        const delta = type === 'in' ? qty : -qty
+        return {
+          products: prev.products.map((p) =>
+            p.id === productId ? { ...p, stock: p.stock + delta } : p,
+          ),
+          movements: [
+            {
+              id: crypto.randomUUID(),
+              productId,
+              productName: product.name,
+              type,
+              qty,
+              date: new Date().toISOString(),
+              note: note.trim() || (type === 'in' ? 'Приход' : 'Расход'),
+            },
+            ...prev.movements,
+          ],
+        }
+      })
+    },
+    [],
+  )
+
+  const addProduct = useCallback((input: NewProduct) => {
+    setData((prev) => {
+      if (!prev) return prev
+      const id = crypto.randomUUID()
+      const sku = `WH-${String(prev.products.length + 1).padStart(4, '0')}`
+      const product: Product = { ...input, id, sku }
+      const movements =
+        input.stock > 0
+          ? [
+              {
+                id: crypto.randomUUID(),
+                productId: id,
+                productName: input.name,
+                type: 'in' as const,
+                qty: input.stock,
+                date: new Date().toISOString(),
+                note: 'Начальный остаток',
+              },
+              ...prev.movements,
+            ]
+          : prev.movements
+      return { products: [product, ...prev.products], movements }
+    })
+  }, [])
+
+  const removeProduct = useCallback((id: string) => {
+    setData((prev) =>
+      prev ? { ...prev, products: prev.products.filter((p) => p.id !== id) } : prev,
+    )
+  }, [])
+
+  const reset = useCallback(async () => {
+    localStorage.removeItem(STORAGE_KEY)
+    setData(null)
+    await loadSeed()
+  }, [loadSeed])
+
+  return { data, error, applyMovement, addProduct, removeProduct, reset, retry: loadSeed }
+}

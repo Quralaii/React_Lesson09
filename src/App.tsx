@@ -1,62 +1,101 @@
+import { RotateCcw, Warehouse } from 'lucide-react'
 import { useState } from 'react'
 
-import { Badge } from '@/components/ui/badge'
+import { CategoryChart, MovementsChart } from '@/components/dashboard/charts'
+import { KpiCards } from '@/components/dashboard/kpi-cards'
+import { MovementDialog } from '@/components/dashboard/movement-dialog'
+import { AddProductDialog } from '@/components/dashboard/product-dialog'
+import { ProductsTable } from '@/components/dashboard/products-table'
+import { LowStockCard, RecentMovements } from '@/components/dashboard/side-cards'
+import { ThemeToggle } from '@/components/dashboard/theme-toggle'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-
-type ApiResponse = { message: string; path: string; time: string }
+import { useWarehouse } from '@/hooks/use-warehouse'
+import { computeStats } from '@/lib/warehouse'
+import type { MovementType, Product } from '../shared/types'
 
 export default function App() {
-  const [data, setData] = useState<ApiResponse | null>(null)
-  const [loading, setLoading] = useState(false)
+  const { data, error, applyMovement, addProduct, removeProduct, reset, retry } = useWarehouse()
+  const [move, setMove] = useState<{ product: Product; type: MovementType } | null>(null)
 
-  async function callWorker() {
-    setLoading(true)
-    try {
-      const res = await fetch('/api/hello')
-      setData(await res.json())
-    } finally {
-      setLoading(false)
-    }
+  if (!data) {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-3 p-6">
+        {error ? (
+          <>
+            <p className="text-destructive text-sm">Не удалось загрузить данные: {error}</p>
+            <Button variant="outline" onClick={retry}>
+              Повторить
+            </Button>
+          </>
+        ) : (
+          <p className="text-muted-foreground text-sm">Загрузка склада…</p>
+        )}
+      </main>
+    )
   }
 
+  const stats = computeStats(data.products)
+
   return (
-    <main className="flex min-h-svh items-center justify-center p-6">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <CardTitle>Vite + React + shadcn/ui</CardTitle>
-            <Badge>Cloudflare</Badge>
+    <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-6 p-4 sm:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="bg-primary text-primary-foreground flex size-10 items-center justify-center rounded-lg">
+            <Warehouse className="size-5" />
+          </span>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">Склад магазина</h1>
+            <p className="text-muted-foreground text-sm">Остатки, приход и расход товаров</p>
           </div>
-          <CardDescription>
-            Demo: frontend and Worker API run on one Vite dev server via
-            @cloudflare/vite-plugin.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {data ? (
-            <pre className="bg-muted overflow-auto rounded-md p-3 text-xs">
-              {JSON.stringify(data, null, 2)}
-            </pre>
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              Click the button to call <code>/api/hello</code>.
-            </p>
-          )}
-        </CardContent>
-        <CardFooter>
-          <Button onClick={callWorker} disabled={loading}>
-            {loading ? 'Loading…' : 'Call Worker API'}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (confirm('Сбросить все изменения и вернуть демо-данные?')) void reset()
+            }}
+          >
+            <RotateCcw className="size-4" />
+            Сбросить демо
           </Button>
-        </CardFooter>
-      </Card>
-    </main>
+          <AddProductDialog onAdd={addProduct} />
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <KpiCards stats={stats} />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <MovementsChart movements={data.movements} />
+        <CategoryChart products={data.products} />
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ProductsTable
+            products={data.products}
+            onMove={(product, type) => setMove({ product, type })}
+            onRemove={(p) => {
+              if (confirm(`Удалить «${p.name}» из каталога?`)) removeProduct(p.id)
+            }}
+          />
+        </div>
+        <div className="grid gap-4">
+          <LowStockCard
+            products={data.products}
+            onRestock={(product) => setMove({ product, type: 'in' })}
+          />
+          <RecentMovements movements={data.movements} />
+        </div>
+      </div>
+
+      <MovementDialog
+        key={move ? `${move.product.id}-${move.type}` : 'closed'}
+        product={move?.product ?? null}
+        type={move?.type ?? 'in'}
+        onClose={() => setMove(null)}
+        onSubmit={(product, type, qty, note) => applyMovement(product.id, type, qty, note)}
+      />
+    </div>
   )
 }

@@ -25,5 +25,5 @@
     /* Path alias */
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src"]
+  "include": ["src", "shared"]
 }
