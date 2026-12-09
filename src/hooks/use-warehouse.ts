@@ -6,8 +6,8 @@ import type {
   Product,
 } from '../../shared/types'
 
-// v2: добавились сроки годности, старые сохранённые данные без них не подходят.
-const STORAGE_KEY = 'warehouse-v2'
+// v3: у бытовой химии появились сроки годности, старые сохранённые данные не подходят.
+const STORAGE_KEY = 'warehouse-v3'
 
 function loadSaved(): InventorySnapshot | null {
   try {
