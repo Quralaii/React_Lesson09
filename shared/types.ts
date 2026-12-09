@@ -21,6 +21,8 @@ export interface Product {
   stock: number
   /** Порог, при котором товар считается «заканчивающимся» */
   minStock: number
+  /** Срок годности, YYYY-MM-DD. Нет значения у товаров без срока (например, бытовая химия) */
+  expiryDate?: string
 }
 
 export type MovementType = 'in' | 'out'

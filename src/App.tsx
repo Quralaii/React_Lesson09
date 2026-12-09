@@ -6,7 +6,7 @@ import { KpiCards } from '@/components/dashboard/kpi-cards'
 import { MovementDialog } from '@/components/dashboard/movement-dialog'
 import { AddProductDialog } from '@/components/dashboard/product-dialog'
 import { ProductsTable } from '@/components/dashboard/products-table'
-import { LowStockCard, RecentMovements } from '@/components/dashboard/side-cards'
+import { ExpiryCard, LowStockCard, RecentMovements } from '@/components/dashboard/side-cards'
 import { ThemeToggle } from '@/components/dashboard/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { useWarehouse } from '@/hooks/use-warehouse'
@@ -81,6 +81,14 @@ export default function App() {
           />
         </div>
         <div className="grid gap-4">
+          <ExpiryCard
+            products={data.products}
+            onWriteOff={(p) => {
+              if (confirm(`Списать ${p.stock} ${p.unit} «${p.name}» (срок годности истёк)?`)) {
+                applyMovement(p.id, 'out', p.stock, 'Списание: истёк срок годности')
+              }
+            }}
+          />
           <LowStockCard
             products={data.products}
             onRestock={(product) => setMove({ product, type: 'in' })}

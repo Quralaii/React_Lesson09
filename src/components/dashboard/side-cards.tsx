@@ -4,7 +4,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { dateTime, num } from '@/lib/format'
-import { stockStatus } from '@/lib/warehouse'
+import {
+  daysUntilExpiry,
+  EXPIRY_SOON_DAYS,
+  expiryStatus,
+  expiryText,
+  stockStatus,
+} from '@/lib/warehouse'
 import type { Movement, Product } from '../../../shared/types'
 
 export function LowStockCard({
@@ -42,6 +48,55 @@ export function LowStockCard({
                 </Button>
               </li>
             ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+export function ExpiryCard({
+  products,
+  onWriteOff,
+}: {
+  products: Product[]
+  onWriteOff: (p: Product) => void
+}) {
+  // Только то, что есть на складе: просроченное — первым, затем по возрастанию остатка дней.
+  const items = products
+    .filter((p) => p.stock > 0 && ['expired', 'soon'].includes(expiryStatus(p)))
+    .sort((a, b) => (daysUntilExpiry(a) ?? 0) - (daysUntilExpiry(b) ?? 0))
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Сроки годности</CardTitle>
+        <CardDescription>Просрочено и истекает в течение {EXPIRY_SOON_DAYS} дней</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {items.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Проблем со сроками годности нет.</p>
+        ) : (
+          <ul className="space-y-3">
+            {items.map((p) => {
+              const days = daysUntilExpiry(p) ?? 0
+              const expired = days < 0
+              return (
+                <li key={p.id} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{p.name}</div>
+                    <div className={expired ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
+                      {expiryText(days)} · {num(p.stock)} {p.unit}
+                    </div>
+                  </div>
+                  {expired && (
+                    <Button size="sm" variant="outline" onClick={() => onWriteOff(p)}>
+                      Списать
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </CardContent>

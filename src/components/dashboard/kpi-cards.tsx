@@ -1,4 +1,4 @@
-import { Boxes, Package, TriangleAlert, Wallet } from 'lucide-react'
+import { Boxes, CalendarClock, Package, Skull, TriangleAlert, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -36,7 +36,7 @@ function Kpi({
 
 export function KpiCards({ stats }: { stats: Stats }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Kpi
         title="Товарных позиций"
         value={num(stats.skus)}
@@ -61,6 +61,28 @@ export function KpiCards({ stats }: { stats: Stats }) {
         hint={`Заканчивается: ${stats.low} · Нет в наличии: ${stats.out}`}
         icon={<TriangleAlert className="size-4" />}
         accent={stats.needRestock > 0}
+      />
+      <Kpi
+        title="Просрочено"
+        value={num(stats.expired)}
+        hint={
+          stats.expired > 0
+            ? `К списанию на ${money(stats.expiredLoss)}`
+            : 'Просроченных товаров нет'
+        }
+        icon={<Skull className="size-4" />}
+        accent={stats.expired > 0}
+      />
+      <Kpi
+        title="Истекает в течение месяца"
+        value={num(stats.expiringSoon)}
+        hint={
+          stats.expiringSoon > 0
+            ? `На сумму ${money(stats.expiringSoonValue)}`
+            : 'Нет товаров с истекающим сроком'
+        }
+        icon={<CalendarClock className="size-4" />}
+        accent={stats.expiringSoon > 0}
       />
     </div>
   )

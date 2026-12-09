@@ -20,8 +20,15 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { money, num } from '@/lib/format'
-import { STATUS_LABEL, type StockStatus, stockStatus } from '@/lib/warehouse'
+import { dateOnly, money, num } from '@/lib/format'
+import {
+  daysUntilExpiry,
+  expiryStatus,
+  expiryText,
+  STATUS_LABEL,
+  type StockStatus,
+  stockStatus,
+} from '@/lib/warehouse'
 import { CATEGORIES, type MovementType, type Product } from '../../../shared/types'
 
 const categoryItems = [
@@ -29,16 +36,44 @@ const categoryItems = [
   ...CATEGORIES.map((c) => ({ value: c, label: c })),
 ]
 const statusItems = [
-  { value: 'all', label: 'Любой остаток' },
+  { value: 'all', label: 'Любой статус' },
   { value: 'low', label: STATUS_LABEL.low },
   { value: 'out', label: STATUS_LABEL.out },
   { value: 'ok', label: STATUS_LABEL.ok },
+  { value: 'expired', label: 'Просрочен' },
+  { value: 'soon', label: 'Истекает в течение месяца' },
 ]
+
+function matchesStatus(p: Product, status: string) {
+  if (status === 'all') return true
+  if (status === 'expired' || status === 'soon') return expiryStatus(p) === status
+  return stockStatus(p) === status
+}
 
 const STATUS_VARIANT: Record<StockStatus, 'secondary' | 'outline' | 'destructive'> = {
   ok: 'secondary',
   low: 'outline',
   out: 'destructive',
+}
+
+function ExpiryCell({ product }: { product: Product }) {
+  const status = expiryStatus(product)
+  const days = daysUntilExpiry(product)
+  if (!product.expiryDate || days === null) {
+    return <span className="text-muted-foreground">—</span>
+  }
+  const tone =
+    status === 'expired'
+      ? 'text-destructive'
+      : status === 'soon'
+        ? 'text-orange-600 dark:text-orange-400'
+        : 'text-muted-foreground'
+  return (
+    <div className="whitespace-nowrap">
+      <div className="text-sm tabular-nums">{dateOnly(product.expiryDate)}</div>
+      <div className={`text-xs ${tone}`}>{status === 'ok' ? 'в норме' : expiryText(days)}</div>
+    </div>
+  )
 }
 
 interface Props {
@@ -57,7 +92,7 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
     return products.filter(
       (p) =>
         (category === 'all' || p.category === category) &&
-        (status === 'all' || stockStatus(p) === status) &&
+        matchesStatus(p, status) &&
         (q === '' || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)),
     )
   }, [products, query, category, status])
@@ -80,7 +115,7 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
             />
           </div>
           <Select items={categoryItems} value={category} onValueChange={(v) => setCategory(v ?? 'all')}>
-            <SelectTrigger className="sm:w-44">
+            <SelectTrigger className="sm:w-52">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -92,7 +127,7 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
             </SelectContent>
           </Select>
           <Select items={statusItems} value={status} onValueChange={(v) => setStatus(v ?? 'all')}>
-            <SelectTrigger className="sm:w-44">
+            <SelectTrigger className="sm:w-52">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -110,17 +145,18 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
           <TableHeader>
             <TableRow>
               <TableHead>Товар</TableHead>
-              <TableHead className="hidden md:table-cell">Категория</TableHead>
-              <TableHead className="hidden lg:table-cell text-right">Цена</TableHead>
+              <TableHead className="hidden xl:table-cell">Категория</TableHead>
+              <TableHead className="hidden text-right 2xl:table-cell">Цена</TableHead>
               <TableHead className="text-right">Остаток</TableHead>
               <TableHead>Статус</TableHead>
+              <TableHead>Срок годности</TableHead>
               <TableHead className="text-right">Действия</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground h-24 text-center">
+                <TableCell colSpan={7}className="text-muted-foreground h-24 text-center">
                   Ничего не найдено
                 </TableCell>
               </TableRow>
@@ -133,13 +169,16 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
                     <div className="font-medium">{p.name}</div>
                     <div className="text-muted-foreground text-xs">{p.sku}</div>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">{p.category}</TableCell>
-                  <TableCell className="hidden text-right lg:table-cell">{money(p.price)}</TableCell>
+                  <TableCell className="hidden xl:table-cell">{p.category}</TableCell>
+                  <TableCell className="hidden text-right 2xl:table-cell">{money(p.price)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {num(p.stock)} {p.unit}
                   </TableCell>
                   <TableCell>
                     <Badge variant={STATUS_VARIANT[s]}>{STATUS_LABEL[s]}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    <ExpiryCell product={p} />
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">

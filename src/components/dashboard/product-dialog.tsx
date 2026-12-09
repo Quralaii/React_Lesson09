@@ -69,6 +69,7 @@ function ProductForm({
   const [cost, setCost] = useState('')
   const [stock, setStock] = useState('0')
   const [minStock, setMinStock] = useState('10')
+  const [expiryDate, setExpiryDate] = useState('')
 
   const nums = [price, cost, stock, minStock].map(Number)
   const valid =
@@ -92,6 +93,7 @@ function ProductForm({
           cost: Number(cost),
           stock: Math.floor(Number(stock)),
           minStock: Math.floor(Number(minStock)),
+          ...(expiryDate && { expiryDate }),
         })
       }}
     >
@@ -130,6 +132,16 @@ function ProductForm({
         <Field label="Закупочная цена" id="p-cost" type="number" value={cost} onChange={setCost} />
         <Field label="Начальный остаток" id="p-stock" type="number" value={stock} onChange={setStock} />
         <Field label="Минимальный остаток" id="p-min" type="number" value={minStock} onChange={setMinStock} />
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="p-expiry">Срок годности (необязательно)</Label>
+        <Input
+          id="p-expiry"
+          type="date"
+          value={expiryDate}
+          onChange={(e) => setExpiryDate(e.target.value)}
+        />
       </div>
 
       <DialogFooter>
