@@ -1,4 +1,4 @@
-import { RotateCcw, Warehouse } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 
 import { CategoryChart, MovementsChart } from '@/components/dashboard/charts'
@@ -8,6 +8,9 @@ import { AddProductDialog } from '@/components/dashboard/product-dialog'
 import { ProductsTable } from '@/components/dashboard/products-table'
 import { ExpiryCard, LowStockCard, RecentMovements } from '@/components/dashboard/side-cards'
 import { ThemeToggle } from '@/components/dashboard/theme-toggle'
+import { Footer } from '@/components/layout/footer'
+import { Header } from '@/components/layout/header'
+import { Main } from '@/components/layout/main'
 import { Button } from '@/components/ui/button'
 import { useWarehouse } from '@/hooks/use-warehouse'
 import { computeStats } from '@/lib/warehouse'
@@ -38,64 +41,57 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="bg-primary text-primary-foreground flex size-10 items-center justify-center rounded-lg">
-            <Warehouse className="size-5" />
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Склад магазина</h1>
-            <p className="text-muted-foreground text-sm">Остатки, приход и расход товаров</p>
+      <Header title="Склад магазина" subtitle="Остатки, приход и расход товаров">
+        <Button
+          variant="outline"
+          onClick={() => {
+            if (confirm('Сбросить все изменения и вернуть демо-данные?')) void reset()
+          }}
+        >
+          <RotateCcw className="size-4" />
+          Сбросить демо
+        </Button>
+        <AddProductDialog onAdd={addProduct} />
+        <ThemeToggle />
+      </Header>
+
+      <Main>
+        <KpiCards stats={stats} />
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <MovementsChart movements={data.movements} />
+          <CategoryChart products={data.products} />
+        </div>
+
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <ProductsTable
+              products={data.products}
+              onMove={(product, type) => setMove({ product, type })}
+              onRemove={(p) => {
+                if (confirm(`Удалить «${p.name}» из каталога?`)) removeProduct(p.id)
+              }}
+            />
+          </div>
+          <div className="grid gap-4">
+            <ExpiryCard
+              products={data.products}
+              onWriteOff={(p) => {
+                if (confirm(`Списать ${p.stock} ${p.unit} «${p.name}» (срок годности истёк)?`)) {
+                  applyMovement(p.id, 'out', p.stock, 'Списание: истёк срок годности')
+                }
+              }}
+            />
+            <LowStockCard
+              products={data.products}
+              onRestock={(product) => setMove({ product, type: 'in' })}
+            />
+            <RecentMovements movements={data.movements} />
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (confirm('Сбросить все изменения и вернуть демо-данные?')) void reset()
-            }}
-          >
-            <RotateCcw className="size-4" />
-            Сбросить демо
-          </Button>
-          <AddProductDialog onAdd={addProduct} />
-          <ThemeToggle />
-        </div>
-      </header>
+      </Main>
 
-      <KpiCards stats={stats} />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <MovementsChart movements={data.movements} />
-        <CategoryChart products={data.products} />
-      </div>
-
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <ProductsTable
-            products={data.products}
-            onMove={(product, type) => setMove({ product, type })}
-            onRemove={(p) => {
-              if (confirm(`Удалить «${p.name}» из каталога?`)) removeProduct(p.id)
-            }}
-          />
-        </div>
-        <div className="grid gap-4">
-          <ExpiryCard
-            products={data.products}
-            onWriteOff={(p) => {
-              if (confirm(`Списать ${p.stock} ${p.unit} «${p.name}» (срок годности истёк)?`)) {
-                applyMovement(p.id, 'out', p.stock, 'Списание: истёк срок годности')
-              }
-            }}
-          />
-          <LowStockCard
-            products={data.products}
-            onRestock={(product) => setMove({ product, type: 'in' })}
-          />
-          <RecentMovements movements={data.movements} />
-        </div>
-      </div>
+      <Footer />
 
       <MovementDialog
         key={move ? `${move.product.id}-${move.type}` : 'closed'}
