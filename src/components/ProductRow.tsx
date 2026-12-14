@@ -32,6 +32,7 @@ export function ProductRow({ product }: { product: Product }) {
           disabled={stock === 0}
           onClick={() => changeStock(-1)}
         >
+          -1
           <Minus className="size-4" />
         </Button>
         <span className="w-16 text-center text-sm tabular-nums">
@@ -43,6 +44,16 @@ export function ProductRow({ product }: { product: Product }) {
           aria-label={`Увеличить остаток: ${product.name}`}
           onClick={() => changeStock(1)}
         >
+          +1
+          <Plus className="size-4" />
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label={`Увеличить остаток: ${product.name}`}
+          onClick={() => changeStock(2)}
+        >
+          +2
           <Plus className="size-4" />
         </Button>
       </div>
