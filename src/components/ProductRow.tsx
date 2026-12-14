@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,14 @@ import type { Product } from '../../shared/types'
 
 export function ProductRow({ product }: { product: Product }) {
   const [stock, setStock] = useState(product.stock)
+
+  // Каждые 10 секунд остаток увеличивается на 1.
+  useEffect(() => {
+    // setStock(prev => ...) берёт актуальное значение, а не то, что было при запуске таймера.
+    const timer = setInterval(() => setStock((prev) => prev + 1), 10_000)
+    // Очистка: без неё таймеры накапливались бы.
+    return () => clearInterval(timer)
+  }, [])
 
   function changeStock(delta: number) {
     // Остаток не уходит ниже нуля.
