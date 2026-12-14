@@ -8,9 +8,11 @@ import { AddProductDialog } from '@/components/dashboard/product-dialog'
 import { ProductsTable } from '@/components/dashboard/products-table'
 import { ExpiryCard, LowStockCard, RecentMovements } from '@/components/dashboard/side-cards'
 import { ThemeToggle } from '@/components/dashboard/theme-toggle'
+import { Panel } from '@/components/dashboard/panel'
 import { Footer } from '@/components/layout/footer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
+import { ProductRow } from '@/components/ProductRow'
 import { Button } from '@/components/ui/button'
 import { useWarehouse } from '@/hooks/use-warehouse'
 import { computeStats } from '@/lib/warehouse'
@@ -89,6 +91,12 @@ export default function App() {
             <RecentMovements movements={data.movements} />
           </div>
         </div>
+
+        <Panel title="Все товары (ProductRow)" description="Остаток здесь хранится в обычной переменной let">
+          {data.products.map((product) => (
+            <ProductRow key={product.id} product={product} />
+          ))}
+        </Panel>
       </Main>
 
       <Footer />
