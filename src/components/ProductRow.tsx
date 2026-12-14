@@ -32,6 +32,9 @@ export function ProductRow({ product }: { product: Product }) {
         <div className="text-muted-foreground text-xs">{product.category}</div>
       </div>
       <div className="flex items-center gap-2">
+        <span className="w-16 text-center text-sm tabular-nums">
+          {stock} {product.unit}
+        </span>
         <Button
           size="sm"
           variant="outline"
@@ -41,9 +44,6 @@ export function ProductRow({ product }: { product: Product }) {
         >
           -1
         </Button>
-        <span className="w-16 text-center text-sm tabular-nums">
-          {stock} {product.unit}
-        </span>
         <Button
           size="sm"
           variant="outline"
