@@ -41,6 +41,15 @@ export default function App() {
 
   const stats = computeStats(data.products)
 
+  // Кнопки ProductRow меняют тот же остаток, что видят таблица и карточки.
+  function changeStock(product: Product, delta: number) {
+    applyMovement(product.id, delta > 0 ? 'in' : 'out', Math.abs(delta), '')
+    console.log(product.name, product.stock + delta)
+  }
+
+  // Диалогу нужен актуальный товар, а не копия на момент открытия.
+  const moveProduct = data.products.find((p) => p.id === move?.product.id) ?? null
+
   return (
     <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-6 p-4 sm:p-6">
       <Header title="Склад магазина" subtitle="Остатки, приход и расход товаров">
@@ -92,9 +101,14 @@ export default function App() {
           </div>
         </div>
 
-        <Panel title="Все товары (ProductRow)" description="Остаток каждой строки хранится в useState">
+        <Panel title="Все товары (ProductRow)" description="Остаток общий с таблицей выше">
           {data.products.map((product) => (
-            <ProductRow key={product.id} product={product} />
+            <ProductRow
+              key={product.id}
+              product={product}
+              stock={product.stock}
+              changeStock={(delta) => changeStock(product, delta)}
+            />
           ))}
         </Panel>
       </Main>
@@ -103,7 +117,7 @@ export default function App() {
 
       <MovementDialog
         key={move ? `${move.product.id}-${move.type}` : 'closed'}
-        product={move?.product ?? null}
+        product={moveProduct}
         type={move?.type ?? 'in'}
         onClose={() => setMove(null)}
         onSubmit={(product, type, qty, note) => applyMovement(product.id, type, qty, note)}

@@ -45,6 +45,20 @@ export function useWarehouse() {
     if (data) localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
   }, [data])
 
+  // Каждые 10 секунд остаток всех товаров увеличивается на 1.
+  // Таймер один на весь склад; в журнал операций эти прибавки не пишутся.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setData((prev) =>
+        prev
+          ? { ...prev, products: prev.products.map((p) => ({ ...p, stock: p.stock + 1 })) }
+          : prev,
+      )
+    }, 10_000)
+    // Очистка: без неё таймеры накапливались бы.
+    return () => clearInterval(timer)
+  }, [])
+
   const applyMovement = useCallback(
     (productId: string, type: MovementType, qty: number, note: string) => {
       setData((prev) => {
