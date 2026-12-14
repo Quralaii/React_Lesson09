@@ -1,21 +1,27 @@
 import { Minus, Plus } from 'lucide-react'
+import { useState } from 'react'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { Product } from '../../shared/types'
 
 export function ProductRow({ product }: { product: Product }) {
-  // Остаток хранится в обычной переменной, а не в состоянии React.
-  let stock = product.stock
+  const [stock, setStock] = useState(product.stock)
 
   function changeStock(delta: number) {
-    stock += delta
-    console.log(product.name, stock)
+    // Остаток не уходит ниже нуля.
+    const next = Math.max(0, stock + delta)
+    setStock(next)
+    console.log(product.name, next)
   }
 
   return (
     <div className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
       <div className="min-w-0">
-        <div className="truncate text-sm font-medium">{product.name}</div>
+        <div className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium">{product.name}</span>
+          {stock < product.minStock && <Badge variant="destructive">Мало</Badge>}
+        </div>
         <div className="text-muted-foreground text-xs">{product.category}</div>
       </div>
       <div className="flex items-center gap-2">
@@ -23,6 +29,7 @@ export function ProductRow({ product }: { product: Product }) {
           size="icon-sm"
           variant="outline"
           aria-label={`Уменьшить остаток: ${product.name}`}
+          disabled={stock === 0}
           onClick={() => changeStock(-1)}
         >
           <Minus className="size-4" />

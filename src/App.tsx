@@ -92,7 +92,7 @@ export default function App() {
           </div>
         </div>
 
-        <Panel title="Все товары (ProductRow)" description="Остаток здесь хранится в обычной переменной let">
+        <Panel title="Все товары (ProductRow)" description="Остаток каждой строки хранится в useState">
           {data.products.map((product) => (
             <ProductRow key={product.id} product={product} />
           ))}
