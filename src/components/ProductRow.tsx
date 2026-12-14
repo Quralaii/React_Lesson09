@@ -1,4 +1,3 @@
-import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -26,35 +25,32 @@ export function ProductRow({ product }: { product: Product }) {
       </div>
       <div className="flex items-center gap-2">
         <Button
-          size="icon-sm"
+          size="sm"
           variant="outline"
-          aria-label={`Уменьшить остаток: ${product.name}`}
+          aria-label={`Уменьшить остаток на 1: ${product.name}`}
           disabled={stock === 0}
           onClick={() => changeStock(-1)}
         >
           -1
-          <Minus className="size-4" />
         </Button>
         <span className="w-16 text-center text-sm tabular-nums">
           {stock} {product.unit}
         </span>
         <Button
-          size="icon-sm"
+          size="sm"
           variant="outline"
-          aria-label={`Увеличить остаток: ${product.name}`}
+          aria-label={`Увеличить остаток на 1: ${product.name}`}
           onClick={() => changeStock(1)}
         >
           +1
-          <Plus className="size-4" />
         </Button>
         <Button
-          size="icon-sm"
+          size="sm"
           variant="outline"
-          aria-label={`Увеличить остаток: ${product.name}`}
+          aria-label={`Увеличить остаток на 2: ${product.name}`}
           onClick={() => changeStock(2)}
         >
           +2
-          <Plus className="size-4" />
         </Button>
       </div>
     </div>
