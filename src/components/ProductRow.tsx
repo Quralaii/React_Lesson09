@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import type { Product } from '../../shared/types'
 
 export function ProductRow({ product }: { product: Product }) {
   const [stock, setStock] = useState(product.stock)
+  // Второе состояние — строка: заметка к товару. Начальное значение — пустая строка.
+  const [note, setNote] = useState('')
 
   // Каждые 10 секунд остаток увеличивается на 1.
   useEffect(() => {
@@ -30,6 +33,14 @@ export function ProductRow({ product }: { product: Product }) {
           {stock < product.minStock && <Badge variant="destructive">Мало</Badge>}
         </div>
         <div className="text-muted-foreground text-xs">{product.category}</div>
+        <Input
+          className="mt-1 h-7 w-56 max-w-full text-xs"
+          placeholder="Заметка"
+          aria-label={`Заметка: ${product.name}`}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        {note && <div className="mt-1 text-xs">Заметка: {note}</div>}
       </div>
       <div className="flex items-center gap-2">
         <span className="w-16 text-center text-sm tabular-nums">
