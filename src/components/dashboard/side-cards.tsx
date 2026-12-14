@@ -21,7 +21,7 @@ export function LowStockCard({
   onRestock: (p: Product) => void
 }) {
   const items = products
-    .filter((p) => stockStatus(p) !== 'ok')
+    .filter((p) => ['low', 'out'].includes(stockStatus(p)))
     .sort((a, b) => a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1))
 
   return (

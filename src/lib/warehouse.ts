@@ -4,18 +4,23 @@ import type {
   Product,
 } from '../../shared/types'
 
-export type StockStatus = 'ok' | 'low' | 'out'
+export type StockStatus = 'out' | 'low' | 'ok' | 'plenty'
+
+/** Остаток во столько раз и более больше минимума считается «Много». */
+export const PLENTY_FACTOR = 3
 
 export function stockStatus(p: Product): StockStatus {
   if (p.stock <= 0) return 'out'
   if (p.stock <= p.minStock) return 'low'
+  if (p.stock >= p.minStock * PLENTY_FACTOR) return 'plenty'
   return 'ok'
 }
 
 export const STATUS_LABEL: Record<StockStatus, string> = {
-  ok: 'В наличии',
+  out: 'Отсутствует',
   low: 'Заканчивается',
-  out: 'Нет в наличии',
+  ok: 'В наличии',
+  plenty: 'Много',
 }
 
 /** За сколько дней до окончания срока годности товар считается «истекающим». */

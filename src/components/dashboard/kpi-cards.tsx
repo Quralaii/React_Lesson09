@@ -49,7 +49,7 @@ export function KpiCards({ stats }: { stats: Stats }) {
         icon={<TriangleAlert className="size-4" />}
         accent={stats.needRestock > 0}
       >
-        Заканчивается: {stats.low} · Нет в наличии: {stats.out}
+        Заканчивается: {stats.low} · Отсутствует: {stats.out}
       </Kpi>
       <Kpi
         title="Просрочено"

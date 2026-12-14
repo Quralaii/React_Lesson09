@@ -26,7 +26,7 @@ import { Panel } from './panel'
 import { SearchInput } from './search-input'
 
 type CategoryFilter = 'all' | Product['category']
-type StatusFilter = 'all' | 'low' | 'out' | 'ok' | 'expired' | 'soon'
+type StatusFilter = 'all' | 'out' | 'low' | 'ok' | 'plenty' | 'expired' | 'soon'
 
 const categoryOptions: Option<CategoryFilter>[] = [
   { value: 'all', label: 'Все категории' },
@@ -34,9 +34,10 @@ const categoryOptions: Option<CategoryFilter>[] = [
 ]
 const statusOptions: Option<StatusFilter>[] = [
   { value: 'all', label: 'Любой статус' },
-  { value: 'low', label: STATUS_LABEL.low },
   { value: 'out', label: STATUS_LABEL.out },
+  { value: 'low', label: STATUS_LABEL.low },
   { value: 'ok', label: STATUS_LABEL.ok },
+  { value: 'plenty', label: STATUS_LABEL.plenty },
   { value: 'expired', label: 'Просрочен' },
   { value: 'soon', label: 'Истекает в течение месяца' },
 ]
@@ -48,9 +49,15 @@ function matchesStatus(p: Product, status: StatusFilter) {
 }
 
 const STATUS_VARIANT: Record<StockStatus, 'secondary' | 'outline' | 'destructive'> = {
-  ok: 'secondary',
-  low: 'outline',
   out: 'destructive',
+  low: 'outline',
+  ok: 'secondary',
+  plenty: 'secondary',
+}
+
+// «Много» — тот же secondary-badge, только зелёный.
+const STATUS_CLASS: Partial<Record<StockStatus, string>> = {
+  plenty: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
 }
 
 function ExpiryCell({ product }: { product: Product }) {
@@ -155,7 +162,9 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
                   {num(p.stock)} {p.unit}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={STATUS_VARIANT[s]}>{STATUS_LABEL[s]}</Badge>
+                  <Badge variant={STATUS_VARIANT[s]} className={STATUS_CLASS[s]}>
+                    {STATUS_LABEL[s]}
+                  </Badge>
                 </TableCell>
                 <TableCell>
                   <ExpiryCell product={p} />
