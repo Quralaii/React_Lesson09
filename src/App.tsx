@@ -15,6 +15,7 @@ import { Main } from '@/components/layout/main'
 import { ProductRow } from '@/components/ProductRow'
 import { Button } from '@/components/ui/button'
 import { useWarehouse } from '@/hooks/use-warehouse'
+import { num } from '@/lib/format'
 import { computeStats } from '@/lib/warehouse'
 import type { MovementType, Product } from '../shared/types'
 
@@ -22,13 +23,14 @@ export default function App() {
   const { data, error, applyMovement, addProduct, removeProduct, reset, retry } = useWarehouse()
   const [move, setMove] = useState<{ product: Product; type: MovementType } | null>(null)
 
-  const totalProducts = data?.products.length
+  // Сумма остатков всех товаров, в штуках. Пока данные не загружены, это undefined.
+  const totalUnits = data?.products.reduce((sum, p) => sum + p.stock, 0)
 
-  // Заголовок вкладки браузера показывает число товаров.
+  // Заголовок вкладки браузера показывает общее количество товаров на складе.
   useEffect(() => {
-    if (totalProducts === undefined) return // данные ещё не загрузились
-    document.title = `Всего товаров: ${totalProducts}`
-  }, [totalProducts])
+    if (totalUnits === undefined) return // данные ещё не загрузились
+    document.title = `Всего товаров: ${num(totalUnits)}`
+  }, [totalUnits])
 
   if (!data) {
     return (

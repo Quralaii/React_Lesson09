@@ -34,11 +34,11 @@ function Kpi({ title, value, icon, accent, children }: KpiProps) {
 export function KpiCards({ stats }: { stats: Stats }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Kpi title="Количество товаров" value={num(stats.units)} icon={<Boxes className="size-4" />}>
+        Всего товаров на складе, шт.
+      </Kpi>
       <Kpi title="Товарных позиций" value={num(stats.skus)} icon={<Package className="size-4" />}>
         Всего SKU в каталоге
-      </Kpi>
-      <Kpi title="Единиц на складе" value={num(stats.units)} icon={<Boxes className="size-4" />}>
-        Суммарный остаток
       </Kpi>
       <Kpi title="Стоимость остатков" value={money(stats.costValue)} icon={<Wallet className="size-4" />}>
         В рознице: {money(stats.retailValue)}
