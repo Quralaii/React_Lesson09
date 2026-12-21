@@ -40,9 +40,11 @@ export function useWarehouse() {
     if (!loadSaved()) void loadSeed()
   }, [loadSeed])
 
-  // Дальше состояние живёт в localStorage браузера.
+  // Дальше состояние живёт в localStorage браузера: сохраняем при любом изменении остатков.
   useEffect(() => {
-    if (data) localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    if (!data) return
+    console.log('сохраняю остатки')
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
   }, [data])
 
   // Каждые 10 секунд остаток всех товаров увеличивается на 1.
