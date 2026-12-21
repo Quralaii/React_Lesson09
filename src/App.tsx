@@ -1,5 +1,5 @@
 import { RotateCcw } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { CategoryChart, MovementsChart } from '@/components/dashboard/charts'
 import { KpiCards } from '@/components/dashboard/kpi-cards'
@@ -21,6 +21,14 @@ import type { MovementType, Product } from '../shared/types'
 export default function App() {
   const { data, error, applyMovement, addProduct, removeProduct, reset, retry } = useWarehouse()
   const [move, setMove] = useState<{ product: Product; type: MovementType } | null>(null)
+
+  const totalProducts = data?.products.length
+
+  // Заголовок вкладки браузера показывает число товаров.
+  useEffect(() => {
+    if (totalProducts === undefined) return // данные ещё не загрузились
+    document.title = `Всего товаров: ${totalProducts}`
+  }, [totalProducts])
 
   if (!data) {
     return (
