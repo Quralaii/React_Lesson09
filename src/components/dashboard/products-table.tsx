@@ -1,5 +1,5 @@
 import { ArrowDownToLine, ArrowUpFromLine, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,19 @@ const statusOptions: Option<StatusFilter>[] = [
   { value: 'expired', label: 'Просрочен' },
   { value: 'soon', label: 'Истекает в течение месяца' },
 ]
+
+// Выбранная категория хранится в localStorage отдельно от остатков.
+const CATEGORY_KEY = 'warehouse-category'
+
+function loadCategory(): CategoryFilter {
+  try {
+    const saved = localStorage.getItem(CATEGORY_KEY)
+    // Берём только значение, которое есть в списке: старые или чужие данные игнорируем.
+    return categoryOptions.some((o) => o.value === saved) ? (saved as CategoryFilter) : 'all'
+  } catch {
+    return 'all'
+  }
+}
 
 function matchesStatus(p: Product, status: StatusFilter) {
   if (status === 'all') return true
@@ -89,8 +102,13 @@ interface Props {
 export function ProductsTable({ products, onMove, onRemove }: Props) {
   // Состояние фильтров живёт здесь, а поля ввода только показывают его и сообщают об изменениях.
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<CategoryFilter>('all')
+  const [category, setCategory] = useState<CategoryFilter>(loadCategory)
   const [status, setStatus] = useState<StatusFilter>('all')
+
+  // Запоминаем выбранную категорию, чтобы она пережила обновление страницы.
+  useEffect(() => {
+    localStorage.setItem(CATEGORY_KEY, category)
+  }, [category])
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
