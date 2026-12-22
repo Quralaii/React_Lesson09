@@ -9,10 +9,34 @@ import type {
 // v4: у всей бытовой химии есть сроки годности, старые сохранённые данные не подходят.
 const STORAGE_KEY = 'warehouse-v4'
 
+// Проверяем форму данных: JSON может быть валидным, но не складом (например, `{}`).
+function isProduct(p: unknown): p is Product {
+  if (typeof p !== 'object' || p === null) return false
+  const o = p as Record<string, unknown>
+  return (
+    typeof o.id === 'string' &&
+    typeof o.name === 'string' &&
+    typeof o.category === 'string' &&
+    typeof o.stock === 'number' &&
+    typeof o.minStock === 'number' &&
+    typeof o.price === 'number' &&
+    typeof o.cost === 'number'
+  )
+}
+
+function isSnapshot(v: unknown): v is InventorySnapshot {
+  if (typeof v !== 'object' || v === null) return false
+  const o = v as Record<string, unknown>
+  return Array.isArray(o.products) && o.products.every(isProduct) && Array.isArray(o.movements)
+}
+
 function loadSaved(): InventorySnapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as InventorySnapshot) : null
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    // Испорченная запись считается пустой: данные загрузятся заново с Worker.
+    return isSnapshot(parsed) ? parsed : null
   } catch {
     return null
   }
