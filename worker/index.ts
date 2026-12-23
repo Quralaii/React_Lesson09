@@ -33,7 +33,9 @@ export default {
 
     if (url.pathname === '/api/stock' || url.pathname === '/api/products') {
       const isStock = url.pathname === '/api/stock'
-      const response = await (isStock ? handleStock : handleProducts)(request, env.DB)
+      const response = isStock
+        ? await handleStock(request, env.DB)
+        : await handleProducts(request, env)
       // Изменение сохранено: сообщаем остальным устройствам, не задерживая ответ.
       if (request.method === 'POST' && response.ok) {
         ctx.waitUntil(hub.notify(isStock ? 'stock' : 'products'))

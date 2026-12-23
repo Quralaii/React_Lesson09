@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import type { NewProduct } from '@/hooks/use-warehouse'
-import { CATEGORIES, type Category } from '../../../shared/types'
+import { CATEGORIES, type Category, type ColorId } from '../../../shared/types'
+import { ColorPicker } from './color-picker'
 import { FilterSelect, type Option } from './filter-select'
 import { FormField } from './form-field'
 
@@ -64,6 +65,7 @@ function ProductForm({
   const [stock, setStock] = useState('0')
   const [minStock, setMinStock] = useState('10')
   const [expiryDate, setExpiryDate] = useState('')
+  const [color, setColor] = useState<ColorId>('blue')
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -92,6 +94,7 @@ function ProductForm({
           stock: Math.floor(Number(stock)),
           minStock: Math.floor(Number(minStock)),
           ...(expiryDate && { expiryDate }),
+          color,
         })
         // При успехе диалог закрывается, при ошибке форма остаётся заполненной.
         if (!ok) {
@@ -102,7 +105,9 @@ function ProductForm({
     >
       <DialogHeader>
         <DialogTitle>Новый товар</DialogTitle>
-        <DialogDescription>Артикул (SKU) присваивается автоматически.</DialogDescription>
+        <DialogDescription>
+          Артикул (SKU) присваивается автоматически, картинку нарисует Workers AI.
+        </DialogDescription>
       </DialogHeader>
 
       <Field label="Название" id="p-name" value={name} onChange={setName} placeholder="Например: Йогурт 125 г" />
@@ -118,6 +123,10 @@ function ProductForm({
         </FormField>
         <Field label="Ед. измерения" id="p-unit" value={unit} onChange={setUnit} />
       </div>
+
+      <FormField label="Цвет упаковки">
+        <ColorPicker value={color} onChange={setColor} />
+      </FormField>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Цена продажи" id="p-price" type="number" value={price} onChange={setPrice} />
@@ -146,7 +155,7 @@ function ProductForm({
           Отмена
         </Button>
         <Button type="submit" disabled={!valid || saving}>
-          {saving ? 'Сохраняю…' : 'Добавить'}
+          {saving ? 'Рисую картинку…' : 'Добавить'}
         </Button>
       </DialogFooter>
     </form>
@@ -161,7 +170,7 @@ export function AddProductDialog({ onAdd }: { onAdd: (p: NewProduct) => Promise<
         <Plus className="size-4" />
         Добавить товар
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
         {/* ProductForm монтируется только при открытом диалоге, поэтому форма всегда чистая */}
         <ProductForm
           onSubmit={async (p) => {

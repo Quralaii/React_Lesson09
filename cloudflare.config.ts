@@ -17,6 +17,8 @@ export default defineConfig(() => ({
       }),
       // Картинки товаров: ключ — id товара (scripts/upload-images.mjs).
       PRODUCT_IMAGES: bindings.kv({ id: 'f8efc3678a4840438bf5bb0e4767c25a' }),
+      // Workers AI рисует картинки новых товаров. Локальной копии нет: и в разработке идёт в Cloudflare.
+      AI: bindings.ai({ dev: { remote: true } }),
     },
     assets: {
       // Serve index.html for unknown routes (SPA) ...

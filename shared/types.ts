@@ -8,6 +8,21 @@ export const CATEGORIES = [
 
 export type Category = (typeof CATEGORIES)[number]
 
+// Цвета упаковки для новых товаров. id — английское слово, оно уходит в запрос к Workers AI.
+export const COLORS = [
+  { id: 'red', label: 'Красный', hex: '#ef4444' },
+  { id: 'orange', label: 'Оранжевый', hex: '#f97316' },
+  { id: 'yellow', label: 'Жёлтый', hex: '#facc15' },
+  { id: 'green', label: 'Зелёный', hex: '#22c55e' },
+  { id: 'blue', label: 'Синий', hex: '#3b82f6' },
+  { id: 'purple', label: 'Фиолетовый', hex: '#8b5cf6' },
+  { id: 'pink', label: 'Розовый', hex: '#ec4899' },
+  { id: 'brown', label: 'Коричневый', hex: '#92400e' },
+  { id: 'white', label: 'Белый', hex: '#ffffff' },
+] as const
+
+export type ColorId = (typeof COLORS)[number]['id']
+
 export interface Product {
   id: string
   sku: string
@@ -23,6 +38,8 @@ export interface Product {
   minStock: number
   /** Срок годности, YYYY-MM-DD. Нет значения у товаров без срока (например, бытовая химия) */
   expiryDate?: string
+  /** Цвет упаковки. Есть только у товаров, добавленных через форму. */
+  color?: ColorId
 }
 
 export type MovementType = 'in' | 'out'

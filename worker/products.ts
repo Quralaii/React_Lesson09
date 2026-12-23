@@ -1,5 +1,7 @@
 // /api/products: товары, добавленные через форму, общие для всех устройств.
-import { CATEGORIES, type Product } from '../shared/types'
+import { CATEGORIES, COLORS, type Product } from '../shared/types'
+import type { Env } from './env'
+import { generateImage } from './generate-image'
 import { errorResponse, jsonResponse } from './http'
 import { buildSeed } from './seed'
 
@@ -8,13 +10,17 @@ const SEED_COUNT = buildSeed().products.length
 
 const SELECT_PRODUCTS = `
   SELECT p.id, p.sku, p.name, p.category, p.unit, p.price, p.cost,
-         p.min_stock AS minStock, p.expiry_date AS expiryDate, s.qty AS stock
+         p.min_stock AS minStock, p.expiry_date AS expiryDate, p.color, s.qty AS stock
   FROM products p JOIN stock s ON s.product_id = p.id`
 
-type ProductRow = Omit<Product, 'expiryDate'> & { expiryDate: string | null }
+type ProductRow = Omit<Product, 'expiryDate' | 'color'> & {
+  expiryDate: string | null
+  color: Product['color'] | null
+}
 
-function toProduct({ expiryDate, ...row }: ProductRow): Product {
-  return expiryDate ? { ...row, expiryDate } : row
+// Пустые значения из базы (NULL) в ответ не попадают.
+function toProduct({ expiryDate, color, ...row }: ProductRow): Product {
+  return { ...row, ...(expiryDate && { expiryDate }), ...(color && { color }) }
 }
 
 type NewProduct = Omit<Product, 'id' | 'sku'>
@@ -38,6 +44,8 @@ function parseProduct(body: unknown): NewProduct | null {
   const stock = count(o.stock)
   const minStock = count(o.minStock)
   const expiry = o.expiryDate
+  const color = COLORS.find((c) => c.id === o.color)?.id
+  const colorOk = o.color === undefined || color !== undefined
   const expiryOk =
     expiry === undefined || (typeof expiry === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(expiry))
 
@@ -49,7 +57,8 @@ function parseProduct(body: unknown): NewProduct | null {
     cost === null ||
     stock === null ||
     minStock === null ||
-    !expiryOk
+    !expiryOk ||
+    !colorOk
   ) {
     return null
   }
@@ -62,10 +71,11 @@ function parseProduct(body: unknown): NewProduct | null {
     stock,
     minStock,
     ...(typeof expiry === 'string' && { expiryDate: expiry }),
+    ...(color && { color }),
   }
 }
 
-async function addProduct(request: Request, db: D1Database): Promise<Response> {
+async function addProduct(request: Request, env: Env): Promise<Response> {
   let body: unknown
   try {
     body = await request.json()
@@ -76,15 +86,29 @@ async function addProduct(request: Request, db: D1Database): Promise<Response> {
   if (!p) return errorResponse(400, 'Проверьте поля товара')
 
   const id = crypto.randomUUID()
+  // Картинку рисуем до записи в базу: когда товар увидят другие устройства, она уже в KV.
+  await generateImage(env, id, p)
+  const db = env.DB
   // batch выполняется одной транзакцией: товар и его остаток появляются вместе.
   const results = await db.batch<ProductRow>([
     db
       .prepare(
-        `INSERT INTO products (id, sku, name, category, unit, price, cost, min_stock, expiry_date)
+        `INSERT INTO products (id, sku, name, category, unit, price, cost, min_stock, expiry_date, color)
          VALUES (?1, 'WH-' || printf('%04d', ?2 + 1 + (SELECT COUNT(*) FROM products)),
-                 ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+                 ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
       )
-      .bind(id, SEED_COUNT, p.name, p.category, p.unit, p.price, p.cost, p.minStock, p.expiryDate ?? null),
+      .bind(
+        id,
+        SEED_COUNT,
+        p.name,
+        p.category,
+        p.unit,
+        p.price,
+        p.cost,
+        p.minStock,
+        p.expiryDate ?? null,
+        p.color ?? null,
+      ),
     db.prepare('INSERT INTO stock (product_id, qty) VALUES (?1, ?2)').bind(id, p.stock),
     db.prepare(`${SELECT_PRODUCTS} WHERE p.id = ?1`).bind(id),
   ])
@@ -92,14 +116,14 @@ async function addProduct(request: Request, db: D1Database): Promise<Response> {
   return jsonResponse(toProduct(results[2]!.results[0]!), 201)
 }
 
-export async function handleProducts(request: Request, db: D1Database): Promise<Response> {
+export async function handleProducts(request: Request, env: Env): Promise<Response> {
   if (request.method === 'GET') {
     // Новые сверху, как и при добавлении на странице.
-    const { results } = await db
+    const { results } = await env.DB
       .prepare(`${SELECT_PRODUCTS} ORDER BY p.rowid DESC`)
       .all<ProductRow>()
     return jsonResponse(results.map(toProduct))
   }
-  if (request.method === 'POST') return addProduct(request, db)
+  if (request.method === 'POST') return addProduct(request, env)
   return errorResponse(405, 'Поддерживаются только GET и POST')
 }

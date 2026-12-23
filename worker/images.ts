@@ -4,12 +4,15 @@ import { errorResponse } from './http'
 export async function handleImage(request: Request, images: KVNamespace, id: string) {
   if (request.method !== 'GET') return errorResponse(405, 'Метод не поддерживается')
 
-  const body = /^[\w-]{1,64}$/.test(id) ? await images.get(id, 'stream') : null
-  if (!body) return errorResponse(404, 'Картинка не найдена')
+  const found = /^[\w-]{1,64}$/.test(id)
+    ? await images.getWithMetadata<{ type?: string }>(id, 'stream')
+    : null
+  if (!found?.value) return errorResponse(404, 'Картинка не найдена')
 
-  return new Response(body, {
+  return new Response(found.value, {
     headers: {
-      'Content-Type': 'image/svg+xml',
+      // Картинки от Workers AI — JPEG, нарисованные заранее — SVG без метаданных.
+      'Content-Type': found.metadata?.type ?? 'image/svg+xml',
       'Cache-Control': 'public, max-age=3600',
       // SVG может содержать скрипты: запрещаем их, если файл откроют напрямую.
       'Content-Security-Policy': "default-src 'none'",
