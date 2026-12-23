@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type {
   InventorySnapshot,
@@ -42,76 +42,172 @@ function loadSaved(): InventorySnapshot | null {
   }
 }
 
+// Общие остатки из базы D1: { "id товара": число }.
+type StockMap = Record<string, number>
+
+const POLL_MS = 5_000 // как часто смотрим изменения с других устройств
+const PARALLEL = 10 // сколько запросов ±1 отправляем одновременно
+
+async function requestStock(init?: RequestInit): Promise<StockMap> {
+  const res = await fetch('/api/stock', init)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as StockMap
+}
+
+function sameStock(a: StockMap, b: StockMap) {
+  const keys = Object.keys(b)
+  return keys.length === Object.keys(a).length && keys.every((k) => a[k] === b[k])
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : 'нет связи с сервером')
+
 export type NewProduct = Omit<Product, 'id' | 'sku'>
 
 export function useWarehouse() {
-  const [data, setData] = useState<InventorySnapshot | null>(loadSaved)
-  const [error, setError] = useState<string | null>(null)
+  // Названия, цены, журнал и свои товары живут в этом браузере.
+  const [local, setData] = useState<InventorySnapshot | null>(loadSaved)
+  // Остатки общие для всех устройств и приходят с сервера.
+  const [shared, setShared] = useState<StockMap | null>(null)
+  const [seedError, setSeedError] = useState<string | null>(null)
+  const [stockError, setStockError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  // Счётчик изменений: ответ на чтение, начатое до нашей записи, уже устарел.
+  const writes = useRef(0)
 
-  // Начальные данные приходят из Worker (/api/inventory).
+  const data = useMemo(
+    () =>
+      local && shared
+        ? { ...local, products: local.products.map((p) => ({ ...p, stock: shared[p.id] ?? p.stock })) }
+        : null,
+    [local, shared],
+  )
+
+  // Начальный каталог приходит из Worker (/api/inventory).
   const loadSeed = useCallback(async () => {
-    setError(null)
+    setSeedError(null)
     try {
       const res = await fetch('/api/inventory')
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setData((await res.json()) as InventorySnapshot)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось загрузить данные')
+      setSeedError(message(e))
     }
   }, [])
+
+  const applyStock = useCallback((next: StockMap) => {
+    setShared((prev) => (prev && sameStock(prev, next) ? prev : next))
+  }, [])
+
+  const refreshStock = useCallback(async () => {
+    const before = writes.current
+    try {
+      const next = await requestStock()
+      if (writes.current !== before) return
+      applyStock(next)
+      setStockError(null)
+    } catch (e) {
+      setStockError(message(e))
+    }
+  }, [applyStock])
 
   useEffect(() => {
     if (!loadSaved()) void loadSeed()
   }, [loadSeed])
 
-  // Дальше состояние живёт в localStorage браузера: сохраняем при любом изменении остатков.
+  // Читаем общие остатки при старте, а потом каждые несколько секунд.
+  useEffect(() => {
+    void refreshStock()
+    const timer = setInterval(() => void refreshStock(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [refreshStock])
+
+  // Копия в localStorage: каталог, журнал и последние известные остатки.
   useEffect(() => {
     if (!data) return
     console.log('сохраняю остатки')
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
   }, [data])
 
-  // Каждые 10 секунд остаток всех товаров увеличивается на 1.
-  // Таймер один на весь склад; в журнал операций эти прибавки не пишутся.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setData((prev) =>
-        prev
-          ? { ...prev, products: prev.products.map((p) => ({ ...p, stock: p.stock + 1 })) }
-          : prev,
-      )
-    }, 10_000)
-    // Очистка: без неё таймеры накапливались бы.
-    return () => clearInterval(timer)
-  }, [])
+  // Сервер принимает только 1 или -1, поэтому большое количество отправляем по одному.
+  const changeShared = useCallback(
+    async (id: string, delta: number) => {
+      const init = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, delta: Math.sign(delta) }),
+      }
+      writes.current++
+      try {
+        let last: StockMap | undefined
+        for (let left = Math.abs(delta); left > 0; left -= PARALLEL) {
+          const batch = Array.from({ length: Math.min(left, PARALLEL) }, () => requestStock(init))
+          last = (await Promise.all(batch)).at(-1)
+        }
+        writes.current++
+        // Один запрос: берём его ответ. Несколько: ответы могли прийти не по порядку, перечитываем.
+        if (Math.abs(delta) === 1 && last) applyStock(last)
+        else await refreshStock()
+        setSaveError(null)
+        return true
+      } catch (e) {
+        writes.current++
+        setSaveError(`Изменение не сохранено полностью: ${message(e)}`)
+        await refreshStock()
+        return false
+      }
+    },
+    [applyStock, refreshStock],
+  )
 
   const applyMovement = useCallback(
     (productId: string, type: MovementType, qty: number, note: string) => {
-      setData((prev) => {
-        const product = prev?.products.find((p) => p.id === productId)
-        if (!prev || !product || qty <= 0) return prev
-        if (type === 'out' && qty > product.stock) return prev
-        const delta = type === 'in' ? qty : -qty
-        return {
-          products: prev.products.map((p) =>
-            p.id === productId ? { ...p, stock: p.stock + delta } : p,
-          ),
-          movements: [
-            {
-              id: crypto.randomUUID(),
-              productId,
-              productName: product.name,
-              type,
-              qty,
-              date: new Date().toISOString(),
-              note: note.trim() || (type === 'in' ? 'Приход' : 'Расход'),
-            },
-            ...prev.movements,
-          ],
-        }
+      const product = data?.products.find((p) => p.id === productId)
+      if (!product || qty <= 0) return
+      if (type === 'out' && qty > product.stock) return
+      const delta = type === 'in' ? qty : -qty
+
+      const record = () =>
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                movements: [
+                  {
+                    id: crypto.randomUUID(),
+                    productId,
+                    productName: product.name,
+                    type,
+                    qty,
+                    date: new Date().toISOString(),
+                    note: note.trim() || (type === 'in' ? 'Приход' : 'Расход'),
+                  },
+                  ...prev.movements,
+                ],
+              }
+            : prev,
+        )
+
+      // Товара нет в общей базе (добавлен на этой странице): меняем только здесь.
+      if (shared?.[productId] === undefined) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                products: prev.products.map((p) =>
+                  p.id === productId ? { ...p, stock: p.stock + delta } : p,
+                ),
+              }
+            : prev,
+        )
+        record()
+        return
+      }
+
+      void changeShared(productId, delta).then((ok) => {
+        if (ok) record()
       })
     },
-    [],
+    [data, shared, changeShared],
   )
 
   const addProduct = useCallback((input: NewProduct) => {
@@ -145,11 +241,26 @@ export function useWarehouse() {
     )
   }, [])
 
+  // Сбрасывает только данные этого браузера: общие остатки остаются в базе.
   const reset = useCallback(async () => {
     localStorage.removeItem(STORAGE_KEY)
     setData(null)
     await loadSeed()
   }, [loadSeed])
 
-  return { data, error, applyMovement, addProduct, removeProduct, reset, retry: loadSeed }
+  const retry = useCallback(() => {
+    if (!local) void loadSeed()
+    void refreshStock()
+  }, [local, loadSeed, refreshStock])
+
+  return {
+    data,
+    error: seedError ?? stockError,
+    syncError: saveError ?? stockError,
+    applyMovement,
+    addProduct,
+    removeProduct,
+    reset,
+    retry,
+  }
 }

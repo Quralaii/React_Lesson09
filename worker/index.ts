@@ -1,8 +1,18 @@
 import { buildSeed } from './seed'
+import { handleStock } from './stock'
+
+// Привязки из cloudflare.config.ts.
+interface Env {
+  DB: D1Database
+}
 
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
+
+    if (url.pathname === '/api/stock') {
+      return handleStock(request, env.DB)
+    }
 
     // Начальные данные склада. Дальше клиент хранит состояние в localStorage.
     if (url.pathname === '/api/inventory') {
@@ -17,4 +27,4 @@ export default {
 
     return Response.json({ error: 'Not found' }, { status: 404 })
   },
-} satisfies ExportedHandler
+} satisfies ExportedHandler<Env>

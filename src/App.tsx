@@ -20,7 +20,7 @@ import { computeStats } from '@/lib/warehouse'
 import type { MovementType, Product } from '../shared/types'
 
 export default function App() {
-  const { data, error, applyMovement, addProduct, removeProduct, reset, retry } = useWarehouse()
+  const { data, error, syncError, applyMovement, addProduct, removeProduct, reset, retry } = useWarehouse()
   const [move, setMove] = useState<{ product: Product; type: MovementType } | null>(null)
 
   // Сумма остатков всех товаров, в штуках. Пока данные не загружены, это undefined.
@@ -66,7 +66,8 @@ export default function App() {
         <Button
           variant="outline"
           onClick={() => {
-            if (confirm('Сбросить все изменения и вернуть демо-данные?')) void reset()
+            if (confirm('Очистить журнал и свои товары в этом браузере? Общие остатки не изменятся.'))
+              void reset()
           }}
         >
           <RotateCcw className="size-4" />
@@ -77,6 +78,12 @@ export default function App() {
       </Header>
 
       <Main>
+        {syncError && (
+          <p role="alert" className="text-destructive text-sm">
+            Общие остатки: {syncError}
+          </p>
+        )}
+
         <KpiCards stats={stats} />
 
         <div className="grid gap-4 lg:grid-cols-2">
@@ -111,7 +118,7 @@ export default function App() {
           </div>
         </div>
 
-        <Panel title="Все товары (ProductRow)" description="Остаток общий с таблицей выше">
+        <Panel title="Все товары (ProductRow)" description="Остаток общий для всех устройств">
           {data.products.map((product) => (
             <ProductRow
               key={product.id}

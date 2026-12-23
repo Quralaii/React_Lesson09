@@ -1,10 +1,17 @@
-import { defineConfig } from 'cf/config'
+import { bindings, defineConfig } from 'cf/config'
 
 export default defineConfig(() => ({
   worker: {
     name: 'react-lesson-demo',
     compatibilityDate: '2026-12-01',
     entrypoint: './worker/index.ts',
+    env: {
+      // База D1 с общими остатками (таблица stock, см. migrations/).
+      DB: bindings.d1({
+        name: 'react-lesson-db',
+        id: '50c9b14e-2373-4dbf-b355-ca700e8d14bb',
+      }),
+    },
     assets: {
       // Serve index.html for unknown routes (SPA) ...
       notFoundHandling: 'single-page-application',
