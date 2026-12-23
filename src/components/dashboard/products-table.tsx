@@ -147,7 +147,7 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
         </div>
       }
     >
-      <Table>
+      <Table className="[&_td]:px-1.5 [&_th]:px-1.5">
         <TableHeader>
           <TableRow>
             <TableHead>Товар</TableHead>
@@ -171,10 +171,10 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
             const s = stockStatus(p)
             return (
               <TableRow key={p.id}>
-                {/* Название переносится, чтобы картинка не вытесняла кнопки за край. */}
-                <TableCell className="min-w-44 whitespace-normal">
-                  <div className="flex items-center gap-3">
-                    <ProductImage product={p} />
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    {/* Не выше двух строк текста, чтобы строки таблицы оставались низкими. */}
+                    <ProductImage product={p} size="size-8" />
                     <div>
                       <div className="font-medium">{p.name}</div>
                       <div className="text-muted-foreground text-xs">{p.sku}</div>
@@ -195,7 +195,7 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
                   <ExpiryCell product={p} />
                 </TableCell>
                 <TableCell>
-                  <div className="flex justify-end gap-1">
+                  <div className="flex justify-end">
                     <Button
                       size="icon-sm"
                       variant="ghost"

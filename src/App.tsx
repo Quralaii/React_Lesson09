@@ -61,7 +61,7 @@ export default function App() {
   const moveProduct = data.products.find((p) => p.id === move?.product.id) ?? null
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-6 p-4 sm:p-6">
+    <div className="mx-auto flex min-h-svh max-w-7xl 2xl:max-w-[96rem] flex-col gap-6 p-4 sm:p-6">
       <Header title="Склад магазина" subtitle="Остатки, приход и расход товаров">
         <Button
           variant="outline"
@@ -91,8 +91,8 @@ export default function App() {
           <CategoryChart products={data.products} />
         </div>
 
-        <div className="grid items-start gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2">
+        <div className="grid items-start gap-4 xl:grid-cols-3">
+          <div className="xl:col-span-2">
             <ProductsTable
               products={data.products}
               onMove={(product, type) => setMove({ product, type })}
@@ -101,7 +101,7 @@ export default function App() {
               }}
             />
           </div>
-          <div className="grid gap-4">
+          <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-1">
             <ExpiryCard
               products={data.products}
               onWriteOff={(p) => {
