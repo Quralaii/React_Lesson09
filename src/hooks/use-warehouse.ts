@@ -46,12 +46,27 @@ function loadSaved(): InventorySnapshot | null {
 type StockMap = Record<string, number>
 
 const POLL_MS = 5_000 // как часто смотрим изменения с других устройств
-const PARALLEL = 10 // сколько запросов ±1 отправляем одновременно
+// Товары, удалённые в этом браузере: из общей базы они не удаляются.
+const HIDDEN_KEY = 'warehouse-hidden'
 
-async function requestStock(init?: RequestInit): Promise<StockMap> {
-  const res = await fetch('/api/stock', init)
+function loadHidden(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+async function requestJson<T>(url: string, body?: unknown): Promise<T> {
+  const res = await fetch(
+    url,
+    body === undefined
+      ? undefined
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  )
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return (await res.json()) as StockMap
+  return (await res.json()) as T
 }
 
 function sameStock(a: StockMap, b: StockMap) {
@@ -64,23 +79,29 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'нет свя
 export type NewProduct = Omit<Product, 'id' | 'sku'>
 
 export function useWarehouse() {
-  // Названия, цены, журнал и свои товары живут в этом браузере.
+  // Стартовый каталог и журнал живут в этом браузере.
   const [local, setData] = useState<InventorySnapshot | null>(loadSaved)
   // Остатки общие для всех устройств и приходят с сервера.
   const [shared, setShared] = useState<StockMap | null>(null)
   const [seedError, setSeedError] = useState<string | null>(null)
   const [stockError, setStockError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Товары из формы «Новый товар»: тоже общие.
+  const [added, setAdded] = useState<Product[] | null>(null)
+  const [hidden, setHidden] = useState<string[]>(loadHidden)
   // Счётчик изменений: ответ на чтение, начатое до нашей записи, уже устарел.
   const writes = useRef(0)
 
-  const data = useMemo(
-    () =>
-      local && shared
-        ? { ...local, products: local.products.map((p) => ({ ...p, stock: shared[p.id] ?? p.stock })) }
-        : null,
-    [local, shared],
-  )
+  const addedIds = useMemo(() => new Set(added?.map((p) => p.id)), [added])
+
+  // То, что видит страница: общие новые товары + стартовый каталог, с общими остатками.
+  const data = useMemo(() => {
+    if (!local || !shared || !added) return null
+    const products = [...added, ...local.products.filter((p) => !addedIds.has(p.id))]
+      .filter((p) => !hidden.includes(p.id))
+      .map((p) => ({ ...p, stock: shared[p.id] ?? p.stock }))
+    return { ...local, products }
+  }, [local, shared, added, addedIds, hidden])
 
   // Начальный каталог приходит из Worker (/api/inventory).
   const loadSeed = useCallback(async () => {
@@ -98,12 +119,18 @@ export function useWarehouse() {
     setShared((prev) => (prev && sameStock(prev, next) ? prev : next))
   }, [])
 
-  const refreshStock = useCallback(async () => {
+  const refresh = useCallback(async () => {
     const before = writes.current
     try {
-      const next = await requestStock()
+      const [stock, products] = await Promise.all([
+        requestJson<StockMap>('/api/stock'),
+        requestJson<Product[]>('/api/products'),
+      ])
       if (writes.current !== before) return
-      applyStock(next)
+      applyStock(stock)
+      setAdded((prev) =>
+        prev && JSON.stringify(prev) === JSON.stringify(products) ? prev : products,
+      )
       setStockError(null)
     } catch (e) {
       setStockError(message(e))
@@ -114,49 +141,43 @@ export function useWarehouse() {
     if (!loadSaved()) void loadSeed()
   }, [loadSeed])
 
-  // Читаем общие остатки при старте, а потом каждые несколько секунд.
+  // Читаем общие остатки и товары при старте, а потом каждые несколько секунд.
   useEffect(() => {
-    void refreshStock()
-    const timer = setInterval(() => void refreshStock(), POLL_MS)
+    void refresh()
+    const timer = setInterval(() => void refresh(), POLL_MS)
     return () => clearInterval(timer)
-  }, [refreshStock])
+  }, [refresh])
 
   // Копия в localStorage: каталог, журнал и последние известные остатки.
+  // Общие новые товары не копируем: они всегда приходят с сервера.
   useEffect(() => {
     if (!data) return
     console.log('сохраняю остатки')
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-  }, [data])
+    const products = data.products.filter((p) => !addedIds.has(p.id))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...data, products }))
+  }, [data, addedIds])
 
-  // Сервер принимает только 1 или -1, поэтому большое количество отправляем по одному.
+  useEffect(() => {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden))
+  }, [hidden])
+
   const changeShared = useCallback(
     async (id: string, delta: number) => {
-      const init = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, delta: Math.sign(delta) }),
-      }
       writes.current++
       try {
-        let last: StockMap | undefined
-        for (let left = Math.abs(delta); left > 0; left -= PARALLEL) {
-          const batch = Array.from({ length: Math.min(left, PARALLEL) }, () => requestStock(init))
-          last = (await Promise.all(batch)).at(-1)
-        }
+        const next = await requestJson<StockMap>('/api/stock', { id, delta })
         writes.current++
-        // Один запрос: берём его ответ. Несколько: ответы могли прийти не по порядку, перечитываем.
-        if (Math.abs(delta) === 1 && last) applyStock(last)
-        else await refreshStock()
+        applyStock(next)
         setSaveError(null)
         return true
       } catch (e) {
         writes.current++
-        setSaveError(`Изменение не сохранено полностью: ${message(e)}`)
-        await refreshStock()
+        setSaveError(`Изменение не сохранено: ${message(e)}`)
+        await refresh()
         return false
       }
     },
-    [applyStock, refreshStock],
+    [applyStock, refresh],
   )
 
   const applyMovement = useCallback(
@@ -187,7 +208,7 @@ export function useWarehouse() {
             : prev,
         )
 
-      // Товара нет в общей базе (добавлен на этой странице): меняем только здесь.
+      // Товара нет в общей базе (добавлен раньше, только в этом браузере): меняем здесь.
       if (shared?.[productId] === undefined) {
         setData((prev) =>
           prev
@@ -210,32 +231,46 @@ export function useWarehouse() {
     [data, shared, changeShared],
   )
 
-  const addProduct = useCallback((input: NewProduct) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const id = crypto.randomUUID()
-      const sku = `WH-${String(prev.products.length + 1).padStart(4, '0')}`
-      const product: Product = { ...input, id, sku }
-      const movements =
-        input.stock > 0
-          ? [
-              {
-                id: crypto.randomUUID(),
-                productId: id,
-                productName: input.name,
-                type: 'in' as const,
-                qty: input.stock,
-                date: new Date().toISOString(),
-                note: 'Начальный остаток',
-              },
-              ...prev.movements,
-            ]
-          : prev.movements
-      return { products: [product, ...prev.products], movements }
-    })
+  // Новый товар сохраняется в общей базе. Возвращает false, если сохранить не удалось.
+  const addProduct = useCallback(async (input: NewProduct): Promise<boolean> => {
+    writes.current++
+    try {
+      const product = await requestJson<Product>('/api/products', input)
+      writes.current++
+      setShared((prev) => (prev ? { ...prev, [product.id]: product.stock } : prev))
+      setAdded((prev) => [product, ...(prev ?? []).filter((p) => p.id !== product.id)])
+      if (product.stock > 0) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                movements: [
+                  {
+                    id: crypto.randomUUID(),
+                    productId: product.id,
+                    productName: product.name,
+                    type: 'in',
+                    qty: product.stock,
+                    date: new Date().toISOString(),
+                    note: 'Начальный остаток',
+                  },
+                  ...prev.movements,
+                ],
+              }
+            : prev,
+        )
+      }
+      setSaveError(null)
+      return true
+    } catch (e) {
+      writes.current++
+      setSaveError(`Товар не сохранён: ${message(e)}`)
+      return false
+    }
   }, [])
 
   const removeProduct = useCallback((id: string) => {
+    setHidden((prev) => (prev.includes(id) ? prev : [...prev, id]))
     setData((prev) =>
       prev ? { ...prev, products: prev.products.filter((p) => p.id !== id) } : prev,
     )
@@ -244,14 +279,15 @@ export function useWarehouse() {
   // Сбрасывает только данные этого браузера: общие остатки остаются в базе.
   const reset = useCallback(async () => {
     localStorage.removeItem(STORAGE_KEY)
+    setHidden([])
     setData(null)
     await loadSeed()
   }, [loadSeed])
 
   const retry = useCallback(() => {
     if (!local) void loadSeed()
-    void refreshStock()
-  }, [local, loadSeed, refreshStock])
+    void refresh()
+  }, [local, loadSeed, refresh])
 
   return {
     data,

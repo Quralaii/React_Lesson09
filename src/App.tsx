@@ -66,7 +66,7 @@ export default function App() {
         <Button
           variant="outline"
           onClick={() => {
-            if (confirm('Очистить журнал и свои товары в этом браузере? Общие остатки не изменятся.'))
+            if (confirm('Очистить журнал и удаления в этом браузере? Общие остатки и товары не изменятся.'))
               void reset()
           }}
         >

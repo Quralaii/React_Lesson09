@@ -53,7 +53,7 @@ function ProductForm({
   onSubmit,
   onCancel,
 }: {
-  onSubmit: (p: NewProduct) => void
+  onSubmit: (p: NewProduct) => Promise<boolean>
   onCancel: () => void
 }) {
   const [name, setName] = useState('')
@@ -64,6 +64,8 @@ function ProductForm({
   const [stock, setStock] = useState('0')
   const [minStock, setMinStock] = useState('10')
   const [expiryDate, setExpiryDate] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   const nums = [price, cost, stock, minStock].map(Number)
   const valid =
@@ -76,10 +78,12 @@ function ProductForm({
   return (
     <form
       className="grid gap-4"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
-        if (!valid) return
-        onSubmit({
+        if (!valid || saving) return
+        setSaving(true)
+        setFailed(false)
+        const ok = await onSubmit({
           name: name.trim(),
           category,
           unit: unit.trim(),
@@ -89,6 +93,11 @@ function ProductForm({
           minStock: Math.floor(Number(minStock)),
           ...(expiryDate && { expiryDate }),
         })
+        // При успехе диалог закрывается, при ошибке форма остаётся заполненной.
+        if (!ok) {
+          setSaving(false)
+          setFailed(true)
+        }
       }}
     >
       <DialogHeader>
@@ -126,19 +135,25 @@ function ProductForm({
         />
       </FormField>
 
+      {failed && (
+        <p role="alert" className="text-destructive text-sm">
+          Не удалось сохранить товар. Проверьте поля и связь, затем попробуйте ещё раз.
+        </p>
+      )}
+
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Отмена
         </Button>
-        <Button type="submit" disabled={!valid}>
-          Добавить
+        <Button type="submit" disabled={!valid || saving}>
+          {saving ? 'Сохраняю…' : 'Добавить'}
         </Button>
       </DialogFooter>
     </form>
   )
 }
 
-export function AddProductDialog({ onAdd }: { onAdd: (p: NewProduct) => void }) {
+export function AddProductDialog({ onAdd }: { onAdd: (p: NewProduct) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -149,9 +164,10 @@ export function AddProductDialog({ onAdd }: { onAdd: (p: NewProduct) => void }) 
       <DialogContent>
         {/* ProductForm монтируется только при открытом диалоге, поэтому форма всегда чистая */}
         <ProductForm
-          onSubmit={(p) => {
-            onAdd(p)
-            setOpen(false)
+          onSubmit={async (p) => {
+            const ok = await onAdd(p)
+            if (ok) setOpen(false)
+            return ok
           }}
           onCancel={() => setOpen(false)}
         />

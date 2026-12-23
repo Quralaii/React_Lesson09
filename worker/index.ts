@@ -1,3 +1,4 @@
+import { handleProducts } from './products'
 import { buildSeed } from './seed'
 import { handleStock } from './stock'
 
@@ -12,6 +13,10 @@ export default {
 
     if (url.pathname === '/api/stock') {
       return handleStock(request, env.DB)
+    }
+
+    if (url.pathname === '/api/products') {
+      return handleProducts(request, env.DB)
     }
 
     // Начальные данные склада. Дальше клиент хранит состояние в localStorage.

@@ -1,4 +1,5 @@
 // /api/stock: общие остатки в базе D1.
+import { errorResponse, jsonResponse } from './http'
 
 // Все остатки в виде { "id товара": количество }.
 const SELECT_ALL = 'SELECT product_id, qty FROM stock'
@@ -9,13 +10,7 @@ interface StockRow {
 }
 
 function stockResponse(rows: StockRow[]): Response {
-  return Response.json(Object.fromEntries(rows.map((r) => [r.product_id, r.qty])), {
-    headers: { 'Cache-Control': 'no-store' },
-  })
-}
-
-function errorResponse(status: number, message: string): Response {
-  return Response.json({ error: message }, { status })
+  return jsonResponse(Object.fromEntries(rows.map((r) => [r.product_id, r.qty])))
 }
 
 async function changeStock(request: Request, db: D1Database): Promise<Response> {
@@ -27,8 +22,9 @@ async function changeStock(request: Request, db: D1Database): Promise<Response> 
   }
 
   const { id, delta } = (body ?? {}) as { id?: unknown; delta?: unknown }
-  if (typeof id !== 'string' || (delta !== 1 && delta !== -1)) {
-    return errorResponse(400, 'Нужны id (строка) и delta (1 или -1)')
+  // Любое целое число, кроме нуля: +5 это приход, -88 это расход.
+  if (typeof id !== 'string' || typeof delta !== 'number' || !Number.isSafeInteger(delta) || delta === 0) {
+    return errorResponse(400, 'Нужны id (строка) и delta (целое число, не 0)')
   }
 
   // Новое значение считает сама база, поэтому одновременные нажатия не теряются.
