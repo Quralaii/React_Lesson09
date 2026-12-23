@@ -1,4 +1,5 @@
 import type { Env } from './env'
+import { handleImage } from './images'
 import { handleProducts } from './products'
 import { buildSeed } from './seed'
 import { handleStock } from './stock'
@@ -38,6 +39,10 @@ export default {
         ctx.waitUntil(hub.notify(isStock ? 'stock' : 'products'))
       }
       return response
+    }
+
+    if (url.pathname.startsWith('/api/images/')) {
+      return handleImage(request, env.PRODUCT_IMAGES, url.pathname.slice('/api/images/'.length))
     }
 
     // Начальные данные склада. Дальше клиент хранит состояние в localStorage.

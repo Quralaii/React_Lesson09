@@ -1,6 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ProductImage } from '@/components/ProductImage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -170,9 +171,15 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
             const s = stockStatus(p)
             return (
               <TableRow key={p.id}>
-                <TableCell>
-                  <div className="font-medium">{p.name}</div>
-                  <div className="text-muted-foreground text-xs">{p.sku}</div>
+                {/* Название переносится, чтобы картинка не вытесняла кнопки за край. */}
+                <TableCell className="min-w-44 whitespace-normal">
+                  <div className="flex items-center gap-3">
+                    <ProductImage product={p} />
+                    <div>
+                      <div className="font-medium">{p.name}</div>
+                      <div className="text-muted-foreground text-xs">{p.sku}</div>
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell className="hidden xl:table-cell">{p.category}</TableCell>
                 <TableCell className="hidden text-right 2xl:table-cell">{money(p.price)}</TableCell>

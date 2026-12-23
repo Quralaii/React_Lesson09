@@ -15,6 +15,8 @@ export default defineConfig(() => ({
         name: 'react-lesson-db',
         id: '50c9b14e-2373-4dbf-b355-ca700e8d14bb',
       }),
+      // Картинки товаров: ключ — id товара (scripts/upload-images.mjs).
+      PRODUCT_IMAGES: bindings.kv({ id: 'f8efc3678a4840438bf5bb0e4767c25a' }),
     },
     assets: {
       // Serve index.html for unknown routes (SPA) ...

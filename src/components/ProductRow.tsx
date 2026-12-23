@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { ProductImage } from '@/components/ProductImage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +20,8 @@ export function ProductRow({ product, stock, changeStock }: ProductRowProps) {
 
   return (
     <div className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
-      <div className="min-w-0">
+      <ProductImage product={product} />
+      <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-medium">{product.name}</span>
           {stock < product.minStock && <Badge variant="destructive">Мало</Badge>}

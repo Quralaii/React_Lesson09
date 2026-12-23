@@ -203,6 +203,19 @@ const [data, setData] = useState(...)   // data.products: все товары с
 `changeStock` в `App` вызывает `applyMovement`, поэтому нажатия на кнопки видны в
 таблице, карточках и журнале операций.
 
+## Картинки товаров (Cloudflare KV)
+
+Картинки хранятся в KV `react-lesson-images` (привязка `PRODUCT_IMAGES`), ключ — id
+товара. Worker отдаёт их по `GET /api/images/<id>`. У товара без картинки виден значок
+коробки.
+
+Исходники лежат в `images/`, рисует их `scripts/make-images.py`. Загрузить в KV:
+
+```bash
+npm run images:upload              # в Cloudflare
+npm run images:upload -- --local   # в локальную копию для разработки
+```
+
 ## Заметка: зависимости useEffect
 
 Когда вместо totalUnits в useEffect поставил [], эффект выполнился только один раз, и заголовок перестал обновляться при изменении количества товаров на складе. Поэтому вернул totalUnits обратно.
