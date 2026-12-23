@@ -38,6 +38,11 @@ export interface Movement {
   note: string
 }
 
+/** Что сервер присылает по WebSocket. */
+export type ServerMessage =
+  | { type: 'stock'; stock: Record<string, number> }
+  | { type: 'products' }
+
 export interface InventorySnapshot {
   products: Product[]
   movements: Movement[]

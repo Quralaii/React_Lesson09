@@ -1,10 +1,14 @@
-import { bindings, defineConfig } from 'cf/config'
+import { bindings, defineConfig, exports } from 'cf/config'
 
 export default defineConfig(() => ({
   worker: {
     name: 'react-lesson-demo',
     compatibilityDate: '2026-12-01',
     entrypoint: './worker/index.ts',
+    exports: {
+      // Durable Object, который рассылает изменения по WebSocket (worker/stock-hub.ts).
+      StockHub: exports.durableObject({ storage: 'sqlite' }),
+    },
     env: {
       // База D1 с общими остатками (таблица stock, см. migrations/).
       DB: bindings.d1({

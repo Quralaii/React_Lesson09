@@ -1,22 +1,43 @@
+import type { Env } from './env'
 import { handleProducts } from './products'
 import { buildSeed } from './seed'
 import { handleStock } from './stock'
+import { StockHub } from './stock-hub'
 
-// Привязки из cloudflare.config.ts.
-interface Env {
-  DB: D1Database
+// Cloudflare берёт класс Durable Object из главного модуля.
+export { StockHub }
+
+// Типы для ctx.exports.
+declare global {
+  namespace Cloudflare {
+    interface GlobalProps {
+      mainModule: typeof import('./index')
+      durableNamespaces: 'StockHub'
+    }
+  }
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
+    // Один общий объект на весь склад: через него идут все соединения.
+    const hub = ctx.exports.StockHub.getByName('main')
 
-    if (url.pathname === '/api/stock') {
-      return handleStock(request, env.DB)
+    if (url.pathname === '/api/ws') {
+      if (request.headers.get('Upgrade') !== 'websocket') {
+        return Response.json({ error: 'Нужен WebSocket' }, { status: 426 })
+      }
+      return hub.fetch(request)
     }
 
-    if (url.pathname === '/api/products') {
-      return handleProducts(request, env.DB)
+    if (url.pathname === '/api/stock' || url.pathname === '/api/products') {
+      const isStock = url.pathname === '/api/stock'
+      const response = await (isStock ? handleStock : handleProducts)(request, env.DB)
+      // Изменение сохранено: сообщаем остальным устройствам, не задерживая ответ.
+      if (request.method === 'POST' && response.ok) {
+        ctx.waitUntil(hub.notify(isStock ? 'stock' : 'products'))
+      }
+      return response
     }
 
     // Начальные данные склада. Дальше клиент хранит состояние в localStorage.

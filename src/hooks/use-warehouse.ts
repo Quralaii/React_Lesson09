@@ -4,6 +4,7 @@ import type {
   InventorySnapshot,
   MovementType,
   Product,
+  ServerMessage,
 } from '../../shared/types'
 
 // v4: у всей бытовой химии есть сроки годности, старые сохранённые данные не подходят.
@@ -45,7 +46,9 @@ function loadSaved(): InventorySnapshot | null {
 // Общие остатки из базы D1: { "id товара": число }.
 type StockMap = Record<string, number>
 
-const POLL_MS = 5_000 // как часто смотрим изменения с других устройств
+const POLL_MS = 5_000 // опрос, пока WebSocket не подключён
+const FALLBACK_MS = 60_000 // редкая сверка на случай пропущенного сообщения
+const PING_MS = 30_000 // чтобы простаивающее соединение не закрыли
 // Товары, удалённые в этом браузере: из общей базы они не удаляются.
 const HIDDEN_KEY = 'warehouse-hidden'
 
@@ -89,7 +92,9 @@ export function useWarehouse() {
   // Товары из формы «Новый товар»: тоже общие.
   const [added, setAdded] = useState<Product[] | null>(null)
   const [hidden, setHidden] = useState<string[]>(loadHidden)
-  // Счётчик изменений: ответ на чтение, начатое до нашей записи, уже устарел.
+  // true, пока открыт WebSocket и изменения приходят сами.
+  const [live, setLive] = useState(false)
+  // Счётчик изменений (своих и пришедших): более ранний ответ сервера уже устарел.
   const writes = useRef(0)
 
   const addedIds = useMemo(() => new Set(added?.map((p) => p.id)), [added])
@@ -141,12 +146,56 @@ export function useWarehouse() {
     if (!loadSaved()) void loadSeed()
   }, [loadSeed])
 
-  // Читаем общие остатки и товары при старте, а потом каждые несколько секунд.
+  // Читаем общие остатки и товары при старте и после (пере)подключения, дальше по таймеру.
   useEffect(() => {
     void refresh()
-    const timer = setInterval(() => void refresh(), POLL_MS)
+    const timer = setInterval(() => void refresh(), live ? FALLBACK_MS : POLL_MS)
     return () => clearInterval(timer)
-  }, [refresh])
+  }, [refresh, live])
+
+  // WebSocket: сервер сам присылает изменения с других устройств.
+  useEffect(() => {
+    let socket: WebSocket
+    let reconnect: ReturnType<typeof setTimeout>
+    let ping: ReturnType<typeof setInterval>
+    let delay = 1_000
+
+    function connect() {
+      const protocol = location.protocol === 'https:' ? 'wss' : 'ws'
+      socket = new WebSocket(`${protocol}://${location.host}/api/ws`)
+      socket.onopen = () => {
+        delay = 1_000
+        setLive(true)
+        ping = setInterval(() => socket.send('ping'), PING_MS)
+      }
+      socket.onmessage = (event: MessageEvent<string>) => {
+        if (event.data === 'pong') return
+        const msg = JSON.parse(event.data) as ServerMessage
+        if (msg.type === 'stock') {
+          writes.current++
+          applyStock(msg.stock)
+        } else {
+          void refresh()
+        }
+      }
+      // Связь пропала: пробуем снова, каждый раз чуть позже (до 30 секунд).
+      socket.onclose = () => {
+        clearInterval(ping)
+        setLive(false)
+        reconnect = setTimeout(connect, delay)
+        delay = Math.min(delay * 2, 30_000)
+      }
+    }
+
+    connect()
+    return () => {
+      clearTimeout(reconnect)
+      clearInterval(ping)
+      // Без этого закрытие запустило бы переподключение.
+      socket.onopen = socket.onmessage = socket.onclose = null
+      socket.close()
+    }
+  }, [applyStock, refresh])
 
   // Копия в localStorage: каталог, журнал и последние известные остатки.
   // Общие новые товары не копируем: они всегда приходят с сервера.
@@ -163,11 +212,12 @@ export function useWarehouse() {
 
   const changeShared = useCallback(
     async (id: string, delta: number) => {
-      writes.current++
+      const mark = ++writes.current
       try {
         const next = await requestJson<StockMap>('/api/stock', { id, delta })
+        // Если пока ждали пришли изменения новее, ответ не применяем: их пришлёт сервер.
+        if (writes.current === mark) applyStock(next)
         writes.current++
-        applyStock(next)
         setSaveError(null)
         return true
       } catch (e) {

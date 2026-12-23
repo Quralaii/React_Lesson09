@@ -13,6 +13,11 @@ function stockResponse(rows: StockRow[]): Response {
   return jsonResponse(Object.fromEntries(rows.map((r) => [r.product_id, r.qty])))
 }
 
+export async function readStock(db: D1Database): Promise<Record<string, number>> {
+  const { results } = await db.prepare(SELECT_ALL).all<StockRow>()
+  return Object.fromEntries(results.map((r) => [r.product_id, r.qty]))
+}
+
 async function changeStock(request: Request, db: D1Database): Promise<Response> {
   let body: unknown
   try {
@@ -39,10 +44,7 @@ async function changeStock(request: Request, db: D1Database): Promise<Response> 
 }
 
 export async function handleStock(request: Request, db: D1Database): Promise<Response> {
-  if (request.method === 'GET') {
-    const { results } = await db.prepare(SELECT_ALL).all<StockRow>()
-    return stockResponse(results)
-  }
+  if (request.method === 'GET') return jsonResponse(await readStock(db))
   if (request.method === 'POST') return changeStock(request, db)
   return errorResponse(405, 'Поддерживаются только GET и POST')
 }
