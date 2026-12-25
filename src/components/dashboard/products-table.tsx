@@ -1,5 +1,6 @@
 import { ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 
 import { ProductImage } from '@/components/ProductImage'
 import { Badge } from '@/components/ui/badge'
@@ -177,7 +178,9 @@ export function ProductsTable({ products, onMove, onEdit, onRemove }: Props) {
                     {/* Не выше двух строк текста, чтобы строки таблицы оставались низкими. */}
                     <ProductImage product={p} size="size-8" />
                     <div>
-                      <div className="font-medium">{p.name}</div>
+                      <div className="font-medium">
+                        <Link to={`/product/${p.id}`}>{p.name}</Link>
+                      </div>
                       <div
                         className="text-muted-foreground max-w-44 truncate text-xs"
                         title={p.description}

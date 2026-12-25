@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { ProductImage } from '@/components/ProductImage'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +24,9 @@ export function ProductRow({ product, stock, changeStock }: ProductRowProps) {
       <ProductImage product={product} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium">{product.name}</span>
+          <Link to={`/product/${product.id}`} className="truncate text-sm font-medium">
+            {product.name}
+          </Link>
           {stock < product.minStock && <Badge variant="destructive">Мало</Badge>}
         </div>
         <div className="text-muted-foreground text-xs">{product.category}</div>
