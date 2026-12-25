@@ -1,11 +1,13 @@
 // GET /api/images/<id товара>: отдаёт картинку из KV.
 import { errorResponse } from './http'
+import type { ImageMeta } from './image-check'
+import { checkHeaders } from './image-review'
 
 export async function handleImage(request: Request, images: KVNamespace, id: string) {
   if (request.method !== 'GET') return errorResponse(405, 'Метод не поддерживается')
 
   const found = /^[\w-]{1,64}(\.\d{1,15})?$/.test(id)
-    ? await images.getWithMetadata<{ type?: string }>(id, 'stream')
+    ? await images.getWithMetadata<ImageMeta>(id, 'stream')
     : null
   if (!found?.value) return errorResponse(404, 'Картинка не найдена')
 
@@ -17,6 +19,8 @@ export async function handleImage(request: Request, images: KVNamespace, id: str
       // SVG может содержать скрипты: запрещаем их, если файл откроют напрямую.
       'Content-Security-Policy': "default-src 'none'",
       'X-Content-Type-Options': 'nosniff',
+      // Оценка модели со зрением, если картинку уже проверяли.
+      ...(found.metadata?.check && checkHeaders(found.metadata.check)),
     },
   })
 }

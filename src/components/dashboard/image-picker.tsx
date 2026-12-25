@@ -1,4 +1,4 @@
-import { Sparkles, Upload, Wand2 } from 'lucide-react'
+import { ScanSearch, Sparkles, Upload, Wand2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { ProductImage } from '@/components/ProductImage'
@@ -64,7 +64,8 @@ function checkText({ verdict, score, tries, note }: ImageCheck) {
   const attempts = tries > 1 ? `, нарисовано раз: ${tries}` : ''
   if (verdict === 'ok') return `ИИ проверил картинку: подходит (оценка ${score}/5${attempts}).`
   if (verdict === 'weak') {
-    return `ИИ проверил картинку и недоволен (оценка ${score}/5${attempts})${note ? `: ${note}` : ''}. Это лучшая из попыток: можно нарисовать ещё раз.`
+    const best = tries > 1 ? ` Это лучшая из ${tries} попыток.` : ''
+    return `ИИ проверил картинку и недоволен (оценка ${score}/5)${note ? `: ${note}` : ''}.${best} Можно нарисовать ещё раз или загрузить другую.`
   }
   return 'ИИ не смог проверить картинку: посмотрите на неё сами.'
 }
@@ -76,6 +77,48 @@ export function ImagePicker({ value, onChange, busy, onBusyChange, product, subj
   const [photo, setPhoto] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+
+  // Оценка уже сохранённой картинки приходит в заголовках её ответа. null — модель её ещё не смотрела.
+  const savedUrl = product?.imageVersion ? `/api/images/${product.id}.${product.imageVersion}` : null
+  const [saved, setSaved] = useState<{ url: string; check: ImageCheck | null } | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    if (!savedUrl) return
+    let cancelled = false
+    fetch(savedUrl)
+      .then((res) => {
+        if (!cancelled) setSaved({ url: savedUrl, check: readCheck(res.headers) ?? null })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [savedUrl])
+  const savedCheck = saved && saved.url === savedUrl ? saved : null
+  // Что показать под картинкой: оценка черновика, а если его нет, то сохранённой картинки.
+  const shownCheck = (value ? value.check : savedCheck?.check) ?? undefined
+
+  /** Просит модель со зрением оценить картинку, которая уже сохранена. */
+  async function checkSaved() {
+    if (!product || !savedUrl) return
+    setChecking(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/image-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: product.id }),
+      })
+      const body = (await res.json().catch(() => null)) as { check?: ImageCheck; error?: string } | null
+      if (!res.ok || !body?.check) throw new Error(body?.error ?? `HTTP ${res.status}`)
+      setSaved({ url: savedUrl, check: body.check })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не получилось проверить')
+    } finally {
+      setChecking(false)
+    }
+  }
 
   useEffect(() => {
     if (!value) return setPreview(null)
@@ -183,6 +226,12 @@ export function ImagePicker({ value, onChange, busy, onBusyChange, product, subj
             <Sparkles className="size-4" />
             {value?.source === 'generated' ? 'Нарисовать ещё раз' : 'Создать по названию'}
           </Button>
+          {!value && savedCheck && !savedCheck.check && (
+            <Button type="button" size="sm" variant="outline" disabled={busy || checking} onClick={checkSaved}>
+              <ScanSearch className="size-4" />
+              {checking ? 'Проверяю…' : 'Проверить картинку'}
+            </Button>
+          )}
           {value && (
             <Button
               type="button"
@@ -208,14 +257,13 @@ export function ImagePicker({ value, onChange, busy, onBusyChange, product, subj
             ? 'Это предпросмотр: картинка сохранится после кнопки «Сохранить».'
             : 'Для рисования нужны название и, по желанию, описание.'}
       </p>
-      {!busy && value?.check && (
-        <p
-          className={
-            value.check.verdict === 'weak' ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'
-          }
-        >
-          {checkText(value.check)}
+      {!busy && shownCheck && (
+        <p className={shownCheck.verdict === 'weak' ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
+          {checkText(shownCheck)}
         </p>
+      )}
+      {!value && savedCheck && !savedCheck.check && !checking && (
+        <p className="text-muted-foreground text-xs">Модель со зрением ещё не оценивала эту картинку.</p>
       )}
       {error && (
         <p role="alert" className="text-destructive text-xs">

@@ -123,3 +123,13 @@ export function toCheck(best: Review | null, tries: number): ImageCheck {
 export function rank(r: Review | null) {
   return r ? (r.ok ? 1000 : 0) + (r.isProduct ? 100 : 0) + (r.whole ? 10 : 0) + r.score : 0
 }
+
+/** Результат проверки в заголовках ответа. Заметка по-русски, поэтому закодирована. */
+export function checkHeaders(check: ImageCheck): Record<string, string> {
+  return {
+    'X-Image-Verdict': check.verdict,
+    'X-Image-Tries': String(check.tries),
+    ...(check.score !== undefined && { 'X-Image-Score': String(check.score) }),
+    ...(check.note && { 'X-Image-Note': encodeURIComponent(check.note) }),
+  }
+}

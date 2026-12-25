@@ -6,6 +6,7 @@ import type { Env } from './env'
 import { DAILY_LIMIT, drawImage, enhanceImage, takeAttempt } from './generate-image'
 import { errorResponse } from './http'
 import { readImage, sniffImage } from './image-file'
+import { checkHeaders } from './image-review'
 
 // Рисование, проверка и до трёх повторов: дольше, чем одна картинка.
 const TIMEOUT_MS = 90_000
@@ -55,11 +56,8 @@ export async function handleImageDraft(request: Request, env: Env): Promise<Resp
       headers: {
         'Content-Type': sniffImage(bytes) ?? 'image/jpeg',
         'Cache-Control': 'no-store',
-        // Результат проверки для редактора. Заметка по-русски, поэтому в заголовке она закодирована.
-        'X-Image-Verdict': check.verdict,
-        'X-Image-Tries': String(check.tries),
-        ...(check.score !== undefined && { 'X-Image-Score': String(check.score) }),
-        ...(check.note && { 'X-Image-Note': encodeURIComponent(check.note) }),
+        // Результат проверки для редактора.
+        ...checkHeaders(check),
       },
     })
   } catch (e) {

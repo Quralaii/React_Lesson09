@@ -8,6 +8,8 @@ import { CATEGORIES, COLORS, type Product } from '../shared/types'
 import type { Env } from './env'
 import { errorResponse, jsonResponse } from './http'
 import { readImage } from './image-file'
+import type { ImageMeta } from './image-check'
+import { reviewImage, toCheck } from './image-review'
 
 const SELECT_PRODUCTS = `
   SELECT p.id, p.sku, p.name, p.category, p.unit, p.price, p.cost,
@@ -107,9 +109,17 @@ async function readBody(request: Request): Promise<{ p: Fields; image?: Image } 
 }
 
 // Каждая новая картинка получает свой ключ «id.версия»: старую не отдадут из кеша.
-async function storeImage(env: Env, id: string, image: Image): Promise<number> {
+// Заодно модель со зрением оценивает картинку, оценка хранится рядом с ней. Не получилось — сохраняем без оценки.
+async function storeImage(
+  env: Env,
+  id: string,
+  image: Image,
+  subject: { name: string; category: string; description?: string },
+): Promise<number> {
   const version = Date.now()
-  await env.PRODUCT_IMAGES.put(`${id}.${version}`, image.bytes, { metadata: { type: image.type } })
+  const review = await reviewImage(env, image.bytes, image.type, { subject })
+  const metadata: ImageMeta = { type: image.type, ...(review && { check: toCheck(review, 1) }) }
+  await env.PRODUCT_IMAGES.put(`${id}.${version}`, image.bytes, { metadata })
   return version
 }
 
@@ -123,7 +133,7 @@ async function addProduct(request: Request, env: Env): Promise<Response> {
 
   const id = crypto.randomUUID()
   // Картинку пишем до товара: когда его увидят другие устройства, она уже в KV.
-  const version = image ? await storeImage(env, id, image) : 0
+  const version = image ? await storeImage(env, id, image, p) : 0
   const db = env.DB
   // batch выполняется одной транзакцией: товар и его остаток появляются вместе.
   const results = await db.batch<ProductRow>([
@@ -164,7 +174,7 @@ async function updateProduct(request: Request, env: Env, id: string): Promise<Re
   const old = await selectOne(db, id).first<ProductRow>()
   if (!old) return errorResponse(404, 'Товар не найден')
 
-  const version = image ? await storeImage(env, id, image) : old.imageVersion
+  const version = image ? await storeImage(env, id, image, p) : old.imageVersion
 
   const results = await db.batch<ProductRow>([
     db

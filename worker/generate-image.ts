@@ -11,6 +11,8 @@ const ENHANCE_TRIES = 2
 
 // Доступ открыт всем, а Workers AI расходует лимит аккаунта: ограничиваем число попыток в сутки.
 export const DAILY_LIMIT = 20
+// Оценка готовой картинки дешевле рисования: такие обращения идут в тот же счётчик, но до большего порога.
+export const CHECK_LIMIT = 60
 
 const CATEGORY_EN: Record<Category, string> = {
   Напитки: 'drink',
@@ -28,7 +30,7 @@ export interface Subject {
 }
 
 /** Занимает одну попытку из суточного лимита. false — лимит исчерпан. */
-export async function takeAttempt(db: D1Database): Promise<boolean> {
+export async function takeAttempt(db: D1Database, limit = DAILY_LIMIT): Promise<boolean> {
   // Проверка и запись одним запросом: одновременные нажатия не проскочат лимит.
   const { meta } = await db
     .prepare(
@@ -36,7 +38,7 @@ export async function takeAttempt(db: D1Database): Promise<boolean> {
        SELECT CURRENT_TIMESTAMP
        WHERE (SELECT COUNT(*) FROM image_draws WHERE created_at >= date('now')) < ?1`,
     )
-    .bind(DAILY_LIMIT)
+    .bind(limit)
     .run()
   return meta.changes === 1
 }
