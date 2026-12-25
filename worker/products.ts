@@ -1,32 +1,43 @@
-// /api/products: товары, добавленные через форму, общие для всех устройств.
+// /api/products: все товары склада, общие для всех устройств.
+//   GET /api/products            список
+//   POST /api/products           добавить
+//   PUT /api/products/<id>       изменить
+//   DELETE /api/products/<id>    удалить (помечается в базе, не стирается)
 import { CATEGORIES, COLORS, type Product } from '../shared/types'
 import type { Env } from './env'
 import { generateImage } from './generate-image'
 import { errorResponse, jsonResponse } from './http'
-import { buildSeed } from './seed'
-
-// Артикулы новых товаров продолжают нумерацию стартового каталога.
-const SEED_COUNT = buildSeed().products.length
 
 const SELECT_PRODUCTS = `
   SELECT p.id, p.sku, p.name, p.category, p.unit, p.price, p.cost,
-         p.min_stock AS minStock, p.expiry_date AS expiryDate, p.color, s.qty AS stock
-  FROM products p JOIN stock s ON s.product_id = p.id`
+         p.min_stock AS minStock, p.expiry_date AS expiryDate, p.color,
+         p.description, p.image_version AS imageVersion, s.qty AS stock
+  FROM products p JOIN stock s ON s.product_id = p.id
+  WHERE p.deleted_at IS NULL`
 
-type ProductRow = Omit<Product, 'expiryDate' | 'color'> & {
+type Nullable = 'expiryDate' | 'color' | 'description' | 'imageVersion'
+type ProductRow = Omit<Product, Nullable> & {
   expiryDate: string | null
   color: Product['color'] | null
+  description: string | null
+  imageVersion: number
 }
 
-// Пустые значения из базы (NULL) в ответ не попадают.
-function toProduct({ expiryDate, color, ...row }: ProductRow): Product {
-  return { ...row, ...(expiryDate && { expiryDate }), ...(color && { color }) }
+// Пустые значения из базы в ответ не попадают.
+function toProduct({ expiryDate, color, description, imageVersion, ...row }: ProductRow): Product {
+  return {
+    ...row,
+    ...(expiryDate && { expiryDate }),
+    ...(color && { color }),
+    ...(description && { description }),
+    ...(imageVersion && { imageVersion }),
+  }
 }
 
-type NewProduct = Omit<Product, 'id' | 'sku'>
+type Fields = Omit<Product, 'id' | 'sku' | 'stock' | 'imageVersion'> & { stock?: number }
 
 /** Проверяет тело запроса: доступ открыт всем, поэтому не доверяем ничему. */
-function parseProduct(body: unknown): NewProduct | null {
+function parseProduct(body: unknown): Fields | null {
   if (typeof body !== 'object' || body === null) return null
   const o = body as Record<string, unknown>
 
@@ -41,13 +52,12 @@ function parseProduct(body: unknown): NewProduct | null {
   const category = CATEGORIES.find((c) => c === o.category)
   const sale = price(o.price)
   const cost = price(o.cost)
-  const stock = count(o.stock)
   const minStock = count(o.minStock)
-  const expiry = o.expiryDate
+  // Остаток при изменении товара присылают, только если его поменяли.
+  const stock = o.stock === undefined ? undefined : count(o.stock)
   const color = COLORS.find((c) => c.id === o.color)?.id
-  const colorOk = o.color === undefined || color !== undefined
-  const expiryOk =
-    expiry === undefined || (typeof expiry === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(expiry))
+  const description = o.description === undefined ? '' : o.description
+  const expiry = o.expiryDate
 
   if (
     name === null ||
@@ -55,10 +65,12 @@ function parseProduct(body: unknown): NewProduct | null {
     category === undefined ||
     sale === null ||
     cost === null ||
-    stock === null ||
     minStock === null ||
-    !expiryOk ||
-    !colorOk
+    stock === null ||
+    (o.color !== undefined && color === undefined) ||
+    typeof description !== 'string' ||
+    description.length > 500 ||
+    !(expiry === undefined || (typeof expiry === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(expiry)))
   ) {
     return null
   }
@@ -68,22 +80,28 @@ function parseProduct(body: unknown): NewProduct | null {
     unit,
     price: sale,
     cost,
-    stock,
     minStock,
-    ...(typeof expiry === 'string' && { expiryDate: expiry }),
+    ...(stock !== undefined && { stock }),
     ...(color && { color }),
+    ...(description.trim() && { description: description.trim() }),
+    ...(typeof expiry === 'string' && { expiryDate: expiry }),
   }
 }
 
-async function addProduct(request: Request, env: Env): Promise<Response> {
-  let body: unknown
+async function readBody(request: Request): Promise<Fields | null> {
   try {
-    body = await request.json()
+    return parseProduct(await request.json())
   } catch {
-    return errorResponse(400, 'Тело запроса должно быть JSON')
+    return null
   }
-  const p = parseProduct(body)
-  if (!p) return errorResponse(400, 'Проверьте поля товара')
+}
+
+const selectOne = (db: D1Database, id: string) =>
+  db.prepare(`${SELECT_PRODUCTS} AND p.id = ?1`).bind(id)
+
+async function addProduct(request: Request, env: Env): Promise<Response> {
+  const p = await readBody(request)
+  if (!p || p.stock === undefined) return errorResponse(400, 'Проверьте поля товара')
 
   const id = crypto.randomUUID()
   // Картинку рисуем до записи в базу: когда товар увидят другие устройства, она уже в KV.
@@ -93,13 +111,13 @@ async function addProduct(request: Request, env: Env): Promise<Response> {
   const results = await db.batch<ProductRow>([
     db
       .prepare(
-        `INSERT INTO products (id, sku, name, category, unit, price, cost, min_stock, expiry_date, color)
-         VALUES (?1, 'WH-' || printf('%04d', ?2 + 1 + (SELECT COUNT(*) FROM products)),
-                 ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+        // Удалённые товары тоже считаются, поэтому артикулы не повторяются.
+        `INSERT INTO products (id, sku, name, category, unit, price, cost, min_stock, expiry_date, color, description)
+         VALUES (?1, 'WH-' || printf('%04d', 1 + (SELECT COUNT(*) FROM products)),
+                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
       )
       .bind(
         id,
-        SEED_COUNT,
         p.name,
         p.category,
         p.unit,
@@ -108,19 +126,76 @@ async function addProduct(request: Request, env: Env): Promise<Response> {
         p.minStock,
         p.expiryDate ?? null,
         p.color ?? null,
+        p.description ?? null,
       ),
     db.prepare('INSERT INTO stock (product_id, qty) VALUES (?1, ?2)').bind(id, p.stock),
-    db.prepare(`${SELECT_PRODUCTS} WHERE p.id = ?1`).bind(id),
+    selectOne(db, id),
   ])
 
   return jsonResponse(toProduct(results[2]!.results[0]!), 201)
 }
 
-export async function handleProducts(request: Request, env: Env): Promise<Response> {
+async function updateProduct(request: Request, env: Env, id: string): Promise<Response> {
+  const p = await readBody(request)
+  if (!p) return errorResponse(400, 'Проверьте поля товара')
+
+  const db = env.DB
+  const old = await selectOne(db, id).first<ProductRow>()
+  if (!old) return errorResponse(404, 'Товар не найден')
+
+  // Новый цвет: перерисовываем картинку. Не вышло — остаётся прежняя.
+  let version = old.imageVersion
+  if (p.color && p.color !== old.color && (await generateImage(env, `${id}.${version + 1}`, p))) {
+    version++
+  }
+
+  const results = await db.batch<ProductRow>([
+    db
+      .prepare(
+        `UPDATE products SET name = ?2, category = ?3, unit = ?4, price = ?5, cost = ?6,
+           min_stock = ?7, expiry_date = ?8, color = ?9, description = ?10, image_version = ?11
+         WHERE id = ?1`,
+      )
+      .bind(
+        id,
+        p.name,
+        p.category,
+        p.unit,
+        p.price,
+        p.cost,
+        p.minStock,
+        p.expiryDate ?? null,
+        p.color ?? null,
+        p.description ?? null,
+        version,
+      ),
+    ...(p.stock === undefined
+      ? []
+      : [db.prepare('UPDATE stock SET qty = ?2 WHERE product_id = ?1').bind(id, p.stock)]),
+    selectOne(db, id),
+  ])
+
+  return jsonResponse(toProduct(results.at(-1)!.results[0]!))
+}
+
+async function deleteProduct(db: D1Database, id: string): Promise<Response> {
+  const { meta } = await db
+    .prepare("UPDATE products SET deleted_at = datetime('now') WHERE id = ?1 AND deleted_at IS NULL")
+    .bind(id)
+    .run()
+  return meta.changes === 0 ? errorResponse(404, 'Товар не найден') : jsonResponse({ id })
+}
+
+export async function handleProducts(request: Request, env: Env, id?: string): Promise<Response> {
+  if (id) {
+    if (request.method === 'PUT') return updateProduct(request, env, id)
+    if (request.method === 'DELETE') return deleteProduct(env.DB, id)
+    return errorResponse(405, 'Поддерживаются только PUT и DELETE')
+  }
   if (request.method === 'GET') {
-    // Новые сверху, как и при добавлении на странице.
+    // Новые сверху, дальше стартовый каталог по порядку.
     const { results } = await env.DB
-      .prepare(`${SELECT_PRODUCTS} ORDER BY p.rowid DESC`)
+      .prepare(`${SELECT_PRODUCTS} ORDER BY p.created_at DESC, p.rowid`)
       .all<ProductRow>()
     return jsonResponse(results.map(toProduct))
   }

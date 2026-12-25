@@ -35,7 +35,12 @@ async function changeStock(request: Request, db: D1Database): Promise<Response> 
   // Новое значение считает сама база, поэтому одновременные нажатия не теряются.
   // MAX не даёт остатку уйти ниже нуля.
   const [update, select] = await db.batch<StockRow>([
-    db.prepare('UPDATE stock SET qty = MAX(qty + ?1, 0) WHERE product_id = ?2').bind(delta, id),
+    db
+      .prepare(
+        `UPDATE stock SET qty = MAX(qty + ?1, 0) WHERE product_id = ?2
+           AND product_id NOT IN (SELECT id FROM products WHERE deleted_at IS NOT NULL)`,
+      )
+      .bind(delta, id),
     db.prepare(SELECT_ALL),
   ])
 

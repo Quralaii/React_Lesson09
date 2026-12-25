@@ -45,19 +45,23 @@ async function draw(env: Env, id: string, { name, category, color }: Subject) {
   await env.PRODUCT_IMAGES.put(id, bytes, { metadata: { type: 'image/jpeg' } })
 }
 
-/** Ошибка или долгий ответ не мешают добавить товар: он останется со значком вместо картинки. */
-export async function generateImage(env: Env, id: string, subject: Subject): Promise<void> {
+/** true, если картинка нарисована. Ошибка или долгий ответ не мешают сохранить товар. */
+export async function generateImage(env: Env, key: string, subject: Subject): Promise<boolean> {
   try {
     const today = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM products WHERE created_at >= date('now')",
+      "SELECT COUNT(*) AS n FROM image_draws WHERE created_at >= date('now')",
     ).first<{ n: number }>()
-    if ((today?.n ?? 0) >= DAILY_LIMIT) return
+    if ((today?.n ?? 0) >= DAILY_LIMIT) return false
+    // Попытку считаем заранее: неудачный запрос тоже расходует лимит.
+    await env.DB.prepare('INSERT INTO image_draws DEFAULT VALUES').run()
 
     await Promise.race([
-      draw(env, id, subject),
+      draw(env, key, subject),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)),
     ])
+    return true
   } catch (e) {
     console.error('Картинка не нарисована:', e)
+    return false
   }
 }

@@ -5,9 +5,12 @@ import type { Product } from '../../shared/types'
 
 /** Картинка товара из KV. Если её нет (новый товар), показываем значок коробки. */
 export function ProductImage({ product, size = 'size-10' }: { product: Product; size?: string }) {
-  const [failed, setFailed] = useState(false)
+  const version = product.imageVersion ? `.${product.imageVersion}` : ''
+  const src = `/api/images/${product.id}${version}`
+  // Запоминаем адрес, который не загрузился: после перерисовки адрес будет другим.
+  const [failed, setFailed] = useState<string | null>(null)
 
-  if (failed) {
+  if (failed === src) {
     return (
       <div
         className={`bg-muted text-muted-foreground flex ${size} shrink-0 items-center justify-center rounded-md`}
@@ -19,12 +22,12 @@ export function ProductImage({ product, size = 'size-10' }: { product: Product; 
 
   return (
     <img
-      src={`/api/images/${product.id}`}
+      src={src}
       // Название товара написано рядом, поэтому картинка декоративная.
       alt=""
       loading="lazy"
       className={`${size} shrink-0 rounded-md`}
-      onError={() => setFailed(true)}
+      onError={() => setFailed(src)}
     />
   )
 }

@@ -40,6 +40,9 @@ export interface Product {
   expiryDate?: string
   /** Цвет упаковки. Есть только у товаров, добавленных через форму. */
   color?: ColorId
+  description?: string
+  /** Растёт при перерисовке картинки, чтобы браузер не показывал старую. */
+  imageVersion?: number
 }
 
 export type MovementType = 'in' | 'out'

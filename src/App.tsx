@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { CategoryChart, MovementsChart } from '@/components/dashboard/charts'
 import { KpiCards } from '@/components/dashboard/kpi-cards'
 import { MovementDialog } from '@/components/dashboard/movement-dialog'
-import { AddProductDialog } from '@/components/dashboard/product-dialog'
+import { AddProductDialog, EditProductDialog } from '@/components/dashboard/product-dialog'
 import { ProductsTable } from '@/components/dashboard/products-table'
 import { ExpiryCard, LowStockCard, RecentMovements } from '@/components/dashboard/side-cards'
 import { ThemeToggle } from '@/components/dashboard/theme-toggle'
@@ -20,7 +20,18 @@ import { computeStats } from '@/lib/warehouse'
 import type { MovementType, Product } from '../shared/types'
 
 export default function App() {
-  const { data, error, syncError, applyMovement, addProduct, removeProduct, reset, retry } = useWarehouse()
+  const {
+    data,
+    error,
+    syncError,
+    applyMovement,
+    addProduct,
+    updateProduct,
+    removeProduct,
+    reset,
+    retry,
+  } = useWarehouse()
+  const [editing, setEditing] = useState<Product | null>(null)
   const [move, setMove] = useState<{ product: Product; type: MovementType } | null>(null)
 
   // Сумма остатков всех товаров, в штуках. Пока данные не загружены, это undefined.
@@ -66,7 +77,7 @@ export default function App() {
         <Button
           variant="outline"
           onClick={() => {
-            if (confirm('Очистить журнал и удаления в этом браузере? Общие остатки и товары не изменятся.'))
+            if (confirm('Очистить журнал в этом браузере? Общие остатки и товары не изменятся.'))
               void reset()
           }}
         >
@@ -96,8 +107,11 @@ export default function App() {
             <ProductsTable
               products={data.products}
               onMove={(product, type) => setMove({ product, type })}
+              onEdit={setEditing}
               onRemove={(p) => {
-                if (confirm(`Удалить «${p.name}» из каталога?`)) removeProduct(p.id)
+                if (confirm(`Удалить «${p.name}»? Товар пропадёт на всех устройствах.`)) {
+                  void removeProduct(p.id)
+                }
               }}
             />
           </div>
@@ -131,6 +145,12 @@ export default function App() {
       </Main>
 
       <Footer />
+
+      <EditProductDialog
+        product={editing}
+        onSave={updateProduct}
+        onClose={() => setEditing(null)}
+      />
 
       <MovementDialog
         key={move ? `${move.product.id}-${move.type}` : 'closed'}

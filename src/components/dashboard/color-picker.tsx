@@ -1,7 +1,13 @@
 import { COLORS, type ColorId } from '../../../shared/types'
 
 /** Ряд цветных кружков: выбранный обведён рамкой. */
-export function ColorPicker({ value, onChange }: { value: ColorId; onChange: (v: ColorId) => void }) {
+export function ColorPicker({
+  value,
+  onChange,
+}: {
+  value: ColorId | undefined
+  onChange: (v: ColorId) => void
+}) {
   return (
     <div className="flex flex-wrap gap-2">
       {COLORS.map((c) => (

@@ -27,6 +27,7 @@ export function ProductRow({ product, stock, changeStock }: ProductRowProps) {
           {stock < product.minStock && <Badge variant="destructive">Мало</Badge>}
         </div>
         <div className="text-muted-foreground text-xs">{product.category}</div>
+        {product.description && <div className="text-xs">{product.description}</div>}
         <Input
           className="mt-1 h-7 w-56 max-w-full text-xs"
           placeholder="Заметка"

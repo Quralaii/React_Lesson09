@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpFromLine, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { ProductImage } from '@/components/ProductImage'
@@ -97,10 +97,11 @@ function ExpiryCell({ product }: { product: Product }) {
 interface Props {
   products: Product[]
   onMove: (product: Product, type: MovementType) => void
+  onEdit: (product: Product) => void
   onRemove: (product: Product) => void
 }
 
-export function ProductsTable({ products, onMove, onRemove }: Props) {
+export function ProductsTable({ products, onMove, onEdit, onRemove }: Props) {
   // Состояние фильтров живёт здесь, а поля ввода только показывают его и сообщают об изменениях.
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>(loadCategory)
@@ -147,7 +148,7 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
         </div>
       }
     >
-      <Table className="[&_td]:px-1.5 [&_th]:px-1.5">
+      <Table className="[&_td]:px-1 [&_th]:px-1">
         <TableHeader>
           <TableRow>
             <TableHead>Товар</TableHead>
@@ -177,7 +178,13 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
                     <ProductImage product={p} size="size-8" />
                     <div>
                       <div className="font-medium">{p.name}</div>
-                      <div className="text-muted-foreground text-xs">{p.sku}</div>
+                      <div
+                        className="text-muted-foreground max-w-44 truncate text-xs"
+                        title={p.description}
+                      >
+                        {p.sku}
+                        {p.description && ` · ${p.description}`}
+                      </div>
                     </div>
                   </div>
                 </TableCell>
@@ -214,6 +221,15 @@ export function ProductsTable({ products, onMove, onRemove }: Props) {
                       onClick={() => onMove(p, 'out')}
                     >
                       <ArrowUpFromLine className="size-4" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title="Изменить"
+                      aria-label={`Изменить: ${p.name}`}
+                      onClick={() => onEdit(p)}
+                    >
+                      <Pencil className="size-4" />
                     </Button>
                     <Button
                       size="icon-sm"

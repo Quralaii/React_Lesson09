@@ -31,13 +31,14 @@ export default {
       return hub.fetch(request)
     }
 
-    if (url.pathname === '/api/stock' || url.pathname === '/api/products') {
+    const productId = url.pathname.match(/^\/api\/products\/([\w-]{1,64})$/)?.[1]
+    if (url.pathname === '/api/stock' || url.pathname === '/api/products' || productId) {
       const isStock = url.pathname === '/api/stock'
       const response = isStock
         ? await handleStock(request, env.DB)
-        : await handleProducts(request, env)
+        : await handleProducts(request, env, productId)
       // Изменение сохранено: сообщаем остальным устройствам, не задерживая ответ.
-      if (request.method === 'POST' && response.ok) {
+      if (request.method !== 'GET' && response.ok) {
         ctx.waitUntil(hub.notify(isStock ? 'stock' : 'products'))
       }
       return response
