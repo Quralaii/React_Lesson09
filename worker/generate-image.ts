@@ -1,10 +1,10 @@
-// Рисует картинку нового товара через Workers AI и кладёт её в KV под id товара.
+// Картинки от Workers AI: нарисовать по названию и описанию или улучшить загруженное фото.
+// Здесь ничего не сохраняется: результат сначала показывают в редакторе.
 import type { Category, ColorId } from '../shared/types'
 import type { Env } from './env'
 
-// Доступ открыт всем, а Workers AI расходует лимит аккаунта: ограничиваем число картинок в сутки.
-const DAILY_LIMIT = 20
-const TIMEOUT_MS = 25_000
+// Доступ открыт всем, а Workers AI расходует лимит аккаунта: ограничиваем число попыток в сутки.
+export const DAILY_LIMIT = 20
 
 const CATEGORY_EN: Record<Category, string> = {
   Напитки: 'drink',
@@ -14,54 +14,76 @@ const CATEGORY_EN: Record<Category, string> = {
   'Бытовая химия': 'household cleaning product',
 }
 
-interface Subject {
+export interface Subject {
   name: string
+  description?: string
   category: Category
   color?: ColorId
 }
 
-async function draw(env: Env, id: string, { name, category, color }: Subject) {
-  // Вес и объём убираем: цифры в запросе модель рисует на упаковке.
-  const plain = name.replace(/\d+([.,]\d+)?\s*(%|кг|г|мл|л|шт)(?![а-яё])/gi, '').trim()
-  // Модель картинок плохо понимает русский, поэтому название сначала переводим.
+/** Занимает одну попытку из суточного лимита. false — лимит исчерпан. */
+export async function takeAttempt(db: D1Database): Promise<boolean> {
+  // Проверка и запись одним запросом: одновременные нажатия не проскочат лимит.
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO image_draws (created_at)
+       SELECT CURRENT_TIMESTAMP
+       WHERE (SELECT COUNT(*) FROM image_draws WHERE created_at >= date('now')) < ?1`,
+    )
+    .bind(DAILY_LIMIT)
+    .run()
+  return meta.changes === 1
+}
+
+function decode(image: string | undefined) {
+  if (!image) throw new Error('Workers AI не вернул картинку')
+  return Uint8Array.from(atob(image), (c) => c.charCodeAt(0))
+}
+
+// Модель картинок плохо понимает русский, поэтому тексты сначала переводим.
+async function toEnglish(env: Env, text: string) {
   const translation = await env.AI.run('@cf/meta/m2m100-1.2b', {
-    text: plain || name,
+    text,
     source_lang: 'ru',
     target_lang: 'en',
   })
-  const english = 'translated_text' in translation ? translation.translated_text : name
+  return 'translated_text' in translation ? (translation.translated_text ?? text) : text
+}
+
+export async function drawImage(env: Env, { name, description, category, color }: Subject) {
+  // Вес и объём убираем: цифры в запросе модель рисует на упаковке.
+  const plain = name.replace(/\d+([.,]\d+)?\s*(%|кг|г|мл|л|шт)(?![а-яё])/gi, '').trim()
+  const english = await toEnglish(env, plain || name)
+  const details = description ? ` Details: ${await toEnglish(env, description)}.` : ''
 
   // Описываем только то, что должно быть: от слов «без текста» модель текст как раз рисует.
   const { image } = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
     prompt:
       `Close-up product icon: ${english} (${CATEGORY_EN[category]}) in the kind of container it is usually sold in, ` +
-      `the container is ${color ?? 'colorful'}. Flat vector style, one single object with a blank label, ` +
+      `the container is ${color ?? 'colorful'}.${details} Flat vector style, one single object with a blank label, ` +
       'the whole object visible, large and centered, plain pale background.',
     steps: 4,
   })
-  if (!image) throw new Error('Workers AI не вернул картинку')
-
-  const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0))
-  await env.PRODUCT_IMAGES.put(id, bytes, { metadata: { type: 'image/jpeg' } })
+  return decode(image)
 }
 
-/** true, если картинка нарисована. Ошибка или долгий ответ не мешают сохранить товар. */
-export async function generateImage(env: Env, key: string, subject: Subject): Promise<boolean> {
-  try {
-    const today = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM image_draws WHERE created_at >= date('now')",
-    ).first<{ n: number }>()
-    if ((today?.n ?? 0) >= DAILY_LIMIT) return false
-    // Попытку считаем заранее: неудачный запрос тоже расходует лимит.
-    await env.DB.prepare('INSERT INTO image_draws DEFAULT VALUES').run()
+/** Фото должно быть меньше 512×512: уменьшает его страница перед отправкой. */
+export async function enhanceImage(env: Env, photo: Blob) {
+  const form = new FormData()
+  form.append(
+    'prompt',
+    'Professional studio photo of the product from image 0. Keep the product itself exactly the same: ' +
+      'same shape, colors, proportions, label and text. Change only the background to a clean plain ' +
+      'light backdrop and improve the lighting. The whole product is centered.',
+  )
+  form.append('input_image_0', photo, 'photo.jpg')
+  form.append('width', '1024')
+  form.append('height', '1024')
 
-    await Promise.race([
-      draw(env, key, subject),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)),
-    ])
-    return true
-  } catch (e) {
-    console.error('Картинка не нарисована:', e)
-    return false
-  }
+  // FormData не отдаёт тело и границу сам по себе, поэтому заворачиваем его в Response.
+  const request = new Response(form)
+  const { image } = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', {
+    multipart: { body: request.body!, contentType: request.headers.get('content-type')! },
+  })
+  return decode(image)
 }

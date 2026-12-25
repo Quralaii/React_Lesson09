@@ -2,11 +2,12 @@
 //   GET /api/products            список
 //   POST /api/products           добавить
 //   PUT /api/products/<id>       изменить
+// Если у товара новая картинка, POST и PUT принимают форму: поле product (JSON) и файл image.
 //   DELETE /api/products/<id>    удалить (помечается в базе, не стирается)
 import { CATEGORIES, COLORS, type Product } from '../shared/types'
 import type { Env } from './env'
-import { generateImage } from './generate-image'
 import { errorResponse, jsonResponse } from './http'
+import { readImage } from './image-file'
 
 const SELECT_PRODUCTS = `
   SELECT p.id, p.sku, p.name, p.category, p.unit, p.price, p.cost,
@@ -88,33 +89,51 @@ function parseProduct(body: unknown): Fields | null {
   }
 }
 
-async function readBody(request: Request): Promise<Fields | null> {
+type Image = NonNullable<Awaited<ReturnType<typeof readImage>>>
+
+async function readBody(request: Request): Promise<{ p: Fields; image?: Image } | null> {
   try {
-    return parseProduct(await request.json())
+    if (!request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+      const p = parseProduct(await request.json())
+      return p && { p }
+    }
+    const form = await request.formData()
+    const p = parseProduct(JSON.parse(String(form.get('product'))))
+    const image = await readImage(form.get('image'))
+    return p && image && { p, image }
   } catch {
     return null
   }
+}
+
+// Каждая новая картинка получает свой ключ «id.версия»: старую не отдадут из кеша.
+async function storeImage(env: Env, id: string, image: Image): Promise<number> {
+  const version = Date.now()
+  await env.PRODUCT_IMAGES.put(`${id}.${version}`, image.bytes, { metadata: { type: image.type } })
+  return version
 }
 
 const selectOne = (db: D1Database, id: string) =>
   db.prepare(`${SELECT_PRODUCTS} AND p.id = ?1`).bind(id)
 
 async function addProduct(request: Request, env: Env): Promise<Response> {
-  const p = await readBody(request)
-  if (!p || p.stock === undefined) return errorResponse(400, 'Проверьте поля товара')
+  const body = await readBody(request)
+  if (!body || body.p.stock === undefined) return errorResponse(400, 'Проверьте поля товара')
+  const { p, image } = body
 
   const id = crypto.randomUUID()
-  // Картинку рисуем до записи в базу: когда товар увидят другие устройства, она уже в KV.
-  await generateImage(env, id, p)
+  // Картинку пишем до товара: когда его увидят другие устройства, она уже в KV.
+  const version = image ? await storeImage(env, id, image) : 0
   const db = env.DB
   // batch выполняется одной транзакцией: товар и его остаток появляются вместе.
   const results = await db.batch<ProductRow>([
     db
       .prepare(
         // Удалённые товары тоже считаются, поэтому артикулы не повторяются.
-        `INSERT INTO products (id, sku, name, category, unit, price, cost, min_stock, expiry_date, color, description)
+        `INSERT INTO products (id, sku, name, category, unit, price, cost, min_stock, expiry_date, color,
+                               description, image_version)
          VALUES (?1, 'WH-' || printf('%04d', 1 + (SELECT COUNT(*) FROM products)),
-                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
       )
       .bind(
         id,
@@ -127,6 +146,7 @@ async function addProduct(request: Request, env: Env): Promise<Response> {
         p.expiryDate ?? null,
         p.color ?? null,
         p.description ?? null,
+        version,
       ),
     db.prepare('INSERT INTO stock (product_id, qty) VALUES (?1, ?2)').bind(id, p.stock),
     selectOne(db, id),
@@ -136,18 +156,15 @@ async function addProduct(request: Request, env: Env): Promise<Response> {
 }
 
 async function updateProduct(request: Request, env: Env, id: string): Promise<Response> {
-  const p = await readBody(request)
-  if (!p) return errorResponse(400, 'Проверьте поля товара')
+  const body = await readBody(request)
+  if (!body) return errorResponse(400, 'Проверьте поля товара')
+  const { p, image } = body
 
   const db = env.DB
   const old = await selectOne(db, id).first<ProductRow>()
   if (!old) return errorResponse(404, 'Товар не найден')
 
-  // Новый цвет: перерисовываем картинку. Не вышло — остаётся прежняя.
-  let version = old.imageVersion
-  if (p.color && p.color !== old.color && (await generateImage(env, `${id}.${version + 1}`, p))) {
-    version++
-  }
+  const version = image ? await storeImage(env, id, image) : old.imageVersion
 
   const results = await db.batch<ProductRow>([
     db

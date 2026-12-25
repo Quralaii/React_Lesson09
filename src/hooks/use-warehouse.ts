@@ -56,10 +56,13 @@ async function requestJson<T>(
 ): Promise<T> {
   const res = await fetch(url, {
     method,
-    ...(body !== undefined && {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
+    // Для формы с файлом заголовок Content-Type браузер ставит сам.
+    ...(body instanceof FormData
+      ? { body }
+      : body !== undefined && {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return (await res.json()) as T
@@ -75,6 +78,15 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'нет свя
 export type NewProduct = Omit<Product, 'id' | 'sku' | 'imageVersion'>
 /** Изменения товара: остаток передаём, только если его поменяли. */
 export type ProductChanges = Omit<NewProduct, 'stock'> & { stock?: number }
+
+/** Поля товара как есть, а с картинкой — формой: product (JSON) и image. */
+function productBody(fields: object, image?: Blob) {
+  if (!image) return fields
+  const form = new FormData()
+  form.append('product', JSON.stringify(fields))
+  form.append('image', image, 'image.jpg')
+  return form
+}
 
 export function useWarehouse() {
   // Журнал операций живёт в этом браузере.
@@ -265,10 +277,10 @@ export function useWarehouse() {
 
   // Новый товар сохраняется в общей базе. Возвращает false, если сохранить не удалось.
   const addProduct = useCallback(
-    async (input: NewProduct): Promise<boolean> => {
+    async (input: NewProduct, image?: Blob): Promise<boolean> => {
       writes.current++
       try {
-        const product = await requestJson<Product>('/api/products', input)
+        const product = await requestJson<Product>('/api/products', productBody(input, image))
         writes.current++
         put(product)
         if (product.stock > 0) record(product, 'in', product.stock, 'Начальный остаток')
@@ -284,11 +296,12 @@ export function useWarehouse() {
   )
 
   const updateProduct = useCallback(
-    async (id: string, changes: ProductChanges): Promise<boolean> => {
+    async (id: string, changes: ProductChanges, image?: Blob): Promise<boolean> => {
       const before = shared?.[id]
       writes.current++
       try {
-        const product = await requestJson<Product>(`/api/products/${id}`, changes, 'PUT')
+        const url = `/api/products/${id}`
+        const product = await requestJson<Product>(url, productBody(changes, image), 'PUT')
         writes.current++
         put(product)
         // Ручное исправление остатка тоже попадает в журнал.

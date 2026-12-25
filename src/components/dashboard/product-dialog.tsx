@@ -17,6 +17,7 @@ import { CATEGORIES, type Category, type ColorId, type Product } from '../../../
 import { ColorPicker } from './color-picker'
 import { FilterSelect, type Option } from './filter-select'
 import { FormField } from './form-field'
+import { ImagePicker, type ImageDraft } from './image-picker'
 
 const categoryOptions: Option<Category>[] = CATEGORIES.map((c) => ({ value: c, label: c }))
 const CONTENT_CLASS = 'max-h-[calc(100svh-2rem)] overflow-y-auto'
@@ -71,7 +72,7 @@ function ProductForm({
   onCancel,
 }: {
   product?: Product
-  onSubmit: (p: NewProduct) => Promise<boolean>
+  onSubmit: (p: NewProduct, image?: Blob) => Promise<boolean>
   onCancel: () => void
 }) {
   const [name, setName] = useState(product?.name ?? '')
@@ -86,6 +87,9 @@ function ProductForm({
   // У новых товаров цвет выбран сразу, у старых без цвета — не выбран.
   const [color, setColor] = useState<ColorId | undefined>(product ? product.color : 'blue')
   const [saving, setSaving] = useState(false)
+  // Картинка живёт здесь, пока не нажали «Сохранить».
+  const [image, setImage] = useState<ImageDraft | null>(null)
+  const [drawing, setDrawing] = useState(false)
   const [failed, setFailed] = useState(false)
   // Подсказки показываем у изменённых полей, а после попытки сохранить — у всех.
   const [touched, setTouched] = useState<string[]>([])
@@ -117,12 +121,12 @@ function ProductForm({
       noValidate
       onSubmit={async (e) => {
         e.preventDefault()
-        if (saving) return
+        if (saving || drawing) return
         setSubmitted(true)
         if (Object.values(errors).some(Boolean)) return
         setSaving(true)
         setFailed(false)
-        const ok = await onSubmit({
+        const fields: NewProduct = {
           name: name.trim(),
           description: description.trim(),
           category,
@@ -133,7 +137,8 @@ function ProductForm({
           minStock: Number(minStock),
           ...(expiryDate && { expiryDate }),
           ...(color && { color }),
-        })
+        }
+        const ok = await onSubmit(fields, image?.blob)
         // При успехе диалог закрывается, при ошибке форма остаётся заполненной.
         if (!ok) {
           setSaving(false)
@@ -145,8 +150,8 @@ function ProductForm({
         <DialogTitle>{product ? 'Изменить товар' : 'Новый товар'}</DialogTitle>
         <DialogDescription>
           {product
-            ? `${product.sku}. Изменения увидят все. Если сменить цвет, картинка нарисуется заново.`
-            : 'Артикул (SKU) присваивается автоматически, картинку нарисует Workers AI.'}
+            ? `${product.sku}. Изменения увидят все.`
+            : 'Артикул (SKU) присваивается автоматически.'}
         </DialogDescription>
       </DialogHeader>
 
@@ -183,6 +188,17 @@ function ProductForm({
 
       <FormField label="Цвет упаковки">
         <ColorPicker value={color} onChange={setColor} />
+      </FormField>
+
+      <FormField label="Картинка (необязательно)">
+        <ImagePicker
+          value={image}
+          onChange={setImage}
+          busy={drawing}
+          onBusyChange={setDrawing}
+          product={product}
+          subject={{ name, description, category, color }}
+        />
       </FormField>
 
       <div className="grid grid-cols-2 items-start gap-3">
@@ -223,7 +239,7 @@ function ProductForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Отмена
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || drawing}>
           {saving ? 'Сохраняю…' : product ? 'Сохранить' : 'Добавить'}
         </Button>
       </DialogFooter>
@@ -231,7 +247,11 @@ function ProductForm({
   )
 }
 
-export function AddProductDialog({ onAdd }: { onAdd: (p: NewProduct) => Promise<boolean> }) {
+export function AddProductDialog({
+  onAdd,
+}: {
+  onAdd: (p: NewProduct, image?: Blob) => Promise<boolean>
+}) {
   const [open, setOpen] = useState(false)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -242,8 +262,8 @@ export function AddProductDialog({ onAdd }: { onAdd: (p: NewProduct) => Promise<
       <DialogContent className={CONTENT_CLASS}>
         {/* ProductForm монтируется только при открытом диалоге, поэтому форма всегда чистая */}
         <ProductForm
-          onSubmit={async (p) => {
-            const ok = await onAdd(p)
+          onSubmit={async (p, image) => {
+            const ok = await onAdd(p, image)
             if (ok) setOpen(false)
             return ok
           }}
@@ -260,7 +280,7 @@ export function EditProductDialog({
   onClose,
 }: {
   product: Product | null
-  onSave: (id: string, changes: ProductChanges) => Promise<boolean>
+  onSave: (id: string, changes: ProductChanges, image?: Blob) => Promise<boolean>
   onClose: () => void
 }) {
   return (
@@ -270,12 +290,10 @@ export function EditProductDialog({
           <ProductForm
             key={product.id}
             product={product}
-            onSubmit={async ({ stock, ...rest }) => {
+            onSubmit={async ({ stock, ...rest }, image) => {
               // Нетронутый остаток не отправляем: иначе затрём изменения с других устройств.
-              const ok = await onSave(product.id, {
-                ...rest,
-                ...(stock !== product.stock && { stock }),
-              })
+              const changes = { ...rest, ...(stock !== product.stock && { stock }) }
+              const ok = await onSave(product.id, changes, image)
               if (ok) onClose()
               return ok
             }}

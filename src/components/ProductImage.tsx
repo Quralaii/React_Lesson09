@@ -26,7 +26,7 @@ export function ProductImage({ product, size = 'size-10' }: { product: Product; 
       // Название товара написано рядом, поэтому картинка декоративная.
       alt=""
       loading="lazy"
-      className={`${size} shrink-0 rounded-md`}
+      className={`${size} shrink-0 rounded-md object-contain`}
       onError={() => setFailed(src)}
     />
   )

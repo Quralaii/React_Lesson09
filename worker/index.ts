@@ -1,4 +1,5 @@
 import type { Env } from './env'
+import { handleImageDraft } from './image-draft'
 import { handleImage } from './images'
 import { handleProducts } from './products'
 import { buildSeed } from './seed'
@@ -42,6 +43,10 @@ export default {
         ctx.waitUntil(hub.notify(isStock ? 'stock' : 'products'))
       }
       return response
+    }
+
+    if (url.pathname === '/api/image-draft') {
+      return handleImageDraft(request, env)
     }
 
     if (url.pathname.startsWith('/api/images/')) {
