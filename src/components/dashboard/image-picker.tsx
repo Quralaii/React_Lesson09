@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ProductImage } from '@/components/ProductImage'
 import { Button } from '@/components/ui/button'
 import { resizeImage } from '@/lib/image'
-import type { Category, ColorId, Product } from '../../../shared/types'
+import type { Category, ColorId, ImageCheck, Product } from '../../../shared/types'
 
 const STORED_SIDE = 1024 // такой сохраняем картинку
 const AI_SIDE = 511 // модель принимает фото меньше 512×512
@@ -14,6 +14,8 @@ type Source = 'upload' | 'enhanced' | 'generated'
 export interface ImageDraft {
   blob: Blob
   source: Source
+  /** Что сказала проверяющая модель. Нет у фото, загруженного как есть. */
+  check?: ImageCheck
 }
 
 interface Props {
@@ -28,14 +30,43 @@ interface Props {
   subject: { name: string; description: string; category: Category; color?: ColorId }
 }
 
-async function requestDraft(form: FormData): Promise<Blob> {
+interface Result {
+  blob: Blob
+  check?: ImageCheck
+}
+
+/** Результат проверки приходит в заголовках ответа. */
+function readCheck(headers: Headers): ImageCheck | undefined {
+  const verdict = headers.get('X-Image-Verdict')
+  if (verdict !== 'ok' && verdict !== 'weak' && verdict !== 'skipped') return undefined
+  const score = Number(headers.get('X-Image-Score'))
+  const note = headers.get('X-Image-Note')
+  return {
+    verdict,
+    tries: Number(headers.get('X-Image-Tries')) || 1,
+    ...(score >= 1 && score <= 5 && { score }),
+    ...(note && { note: decodeURIComponent(note) }),
+  }
+}
+
+async function requestDraft(form: FormData): Promise<Result> {
   const res = await fetch('/api/image-draft', { method: 'POST', body: form })
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null
     throw new Error(body?.error ?? `HTTP ${res.status}`)
   }
   // Сохраняем то же, что показываем: JPEG не больше STORED_SIDE.
-  return resizeImage(await res.blob(), STORED_SIDE)
+  return { blob: await resizeImage(await res.blob(), STORED_SIDE), check: readCheck(res.headers) }
+}
+
+/** Одна строка о том, что решила проверяющая модель. */
+function checkText({ verdict, score, tries, note }: ImageCheck) {
+  const attempts = tries > 1 ? `, нарисовано раз: ${tries}` : ''
+  if (verdict === 'ok') return `ИИ проверил картинку: подходит (оценка ${score}/5${attempts}).`
+  if (verdict === 'weak') {
+    return `ИИ проверил картинку и недоволен (оценка ${score}/5${attempts})${note ? `: ${note}` : ''}. Это лучшая из попыток: можно нарисовать ещё раз.`
+  }
+  return 'ИИ не смог проверить картинку: посмотрите на неё сами.'
 }
 
 /** Три способа получить картинку. В KV она попадает только после «Сохранить» в форме. */
@@ -53,11 +84,11 @@ export function ImagePicker({ value, onChange, busy, onBusyChange, product, subj
     return () => URL.revokeObjectURL(url)
   }, [value])
 
-  async function run(source: Source, work: () => Promise<Blob>) {
+  async function run(source: Source, work: () => Promise<Result>) {
     onBusyChange(true)
     setError(null)
     try {
-      onChange({ blob: await work(), source })
+      onChange({ ...(await work()), source })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не получилось')
     } finally {
@@ -71,7 +102,7 @@ export function ImagePicker({ value, onChange, busy, onBusyChange, product, subj
         throw new Error('Не удалось прочитать файл. Нужно фото JPG, PNG или WebP.')
       })
       setPhoto(file)
-      return blob
+      return { blob }
     })
   }
 
@@ -172,11 +203,20 @@ export function ImagePicker({ value, onChange, busy, onBusyChange, product, subj
 
       <p className="text-muted-foreground text-xs" aria-live="polite">
         {busy
-          ? 'Готовлю картинку…'
+          ? 'Рисую и проверяю картинку, это может занять до минуты…'
           : value
             ? 'Это предпросмотр: картинка сохранится после кнопки «Сохранить».'
             : 'Для рисования нужны название и, по желанию, описание.'}
       </p>
+      {!busy && value?.check && (
+        <p
+          className={
+            value.check.verdict === 'weak' ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'
+          }
+        >
+          {checkText(value.check)}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-destructive text-xs">
           {error}

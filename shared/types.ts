@@ -88,3 +88,15 @@ export interface AssistantReply {
   /** Сколько вызовов отклонено из-за лимита на вопрос. */
   skipped: number
 }
+
+/** Результат проверки картинки моделью со зрением. */
+export interface ImageCheck {
+  /** ok — подходит, weak — лучшее из попыток, но с замечаниями, skipped — проверить не удалось. */
+  verdict: 'ok' | 'weak' | 'skipped'
+  /** Оценка 1–5. */
+  score?: number
+  /** Сколько раз рисовали. */
+  tries: number
+  /** Что не так, по мнению проверяющей модели. */
+  note?: string
+}
