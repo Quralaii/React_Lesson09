@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
 import { ProductImage } from '@/components/ProductImage'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -19,7 +19,6 @@ import {
   expiryStatus,
   expiryText,
   STATUS_LABEL,
-  type StockStatus,
   stockStatus,
 } from '@/lib/warehouse'
 import { CATEGORIES, type MovementType, type Product } from '../../../shared/types'
@@ -63,19 +62,7 @@ function matchesStatus(p: Product, status: StatusFilter) {
   return stockStatus(p) === status
 }
 
-const STATUS_VARIANT: Record<StockStatus, 'secondary' | 'outline' | 'destructive'> = {
-  out: 'destructive',
-  low: 'outline',
-  ok: 'secondary',
-  plenty: 'secondary',
-}
-
-// «Много» — тот же secondary-badge, только зелёный.
-const STATUS_CLASS: Partial<Record<StockStatus, string>> = {
-  plenty: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-}
-
-function ExpiryCell({ product }: { product: Product }) {
+export function ExpiryCell({ product }: { product: Product }) {
   const status = expiryStatus(product)
   const days = daysUntilExpiry(product)
   if (!product.expiryDate || days === null) {
@@ -170,7 +157,6 @@ export function ProductsTable({ products, onMove, onEdit, onRemove }: Props) {
             </TableRow>
           )}
           {rows.map((p) => {
-            const s = stockStatus(p)
             return (
               <TableRow key={p.id}>
                 <TableCell>
@@ -201,9 +187,7 @@ export function ProductsTable({ products, onMove, onEdit, onRemove }: Props) {
                   {num(p.stock)} {p.unit}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={STATUS_VARIANT[s]} className={STATUS_CLASS[s]}>
-                    {STATUS_LABEL[s]}
-                  </Badge>
+                  <StatusBadge product={p} />
                 </TableCell>
                 <TableCell>
                   <ExpiryCell product={p} />

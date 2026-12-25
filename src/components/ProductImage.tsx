@@ -4,7 +4,14 @@ import { useState } from 'react'
 import type { Product } from '../../shared/types'
 
 /** Картинка товара из KV. Если её нет (новый товар), показываем значок коробки. */
-export function ProductImage({ product, size = 'size-10' }: { product: Product; size?: string }) {
+interface Props {
+  product: Product
+  size?: string
+  /** Размер значка коробки, если картинки нет. */
+  iconSize?: string
+}
+
+export function ProductImage({ product, size = 'size-10', iconSize = 'size-4' }: Props) {
   const version = product.imageVersion ? `.${product.imageVersion}` : ''
   const src = `/api/images/${product.id}${version}`
   // Запоминаем адрес, который не загрузился: после перерисовки адрес будет другим.
@@ -15,7 +22,7 @@ export function ProductImage({ product, size = 'size-10' }: { product: Product; 
       <div
         className={`bg-muted text-muted-foreground flex ${size} shrink-0 items-center justify-center rounded-md`}
       >
-        <Package className="size-4" />
+        <Package className={iconSize} />
       </div>
     )
   }

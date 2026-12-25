@@ -1,76 +1,81 @@
-import { Package } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 
+import { ExpiryCell } from '@/components/dashboard/products-table'
 import { PageShell } from '@/components/layout/page-shell'
+import { ProductImage } from '@/components/ProductImage'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { useWarehouse } from '@/hooks/use-warehouse'
+import { money, num } from '@/lib/format'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import type { Product } from '../../shared/types'
-
-type Status = 'found' | 'missing' | 'error'
 
 export function ProductPage() {
   const { id } = useParams()
-  // Ответ сервера вместе с id, для которого он получен: после смены адреса старый не годится.
-  const [result, setResult] = useState<{ id: string; status: Status } | null>(null)
-  const [attempt, setAttempt] = useState(0)
+  // Тот же хук, что у склада: остаток общий и меняется без обновления страницы.
+  const { data, error, retry } = useWarehouse()
+  const product = data?.products.find((p) => p.id === id)
 
-  // Спрашиваем сервер, есть ли такой товар. Удалённых в списке нет.
-  useEffect(() => {
-    if (!id) return
-    let cancelled = false
-    async function check(id: string) {
-      let status: Status
-      try {
-        const res = await fetch('/api/products')
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const products = (await res.json()) as Product[]
-        status = products.some((p) => p.id === id) ? 'found' : 'missing'
-      } catch {
-        status = 'error'
-      }
-      if (!cancelled) setResult({ id, status })
-    }
-    void check(id)
-    return () => {
-      cancelled = true
-    }
-  }, [id, attempt])
-
-  const status = result && result.id === id ? result.status : 'loading'
-
-  if (status === 'missing') return <NotFoundPage />
+  // Данные загружены, а такого товара нет (или его удалили).
+  if (data && !product) return <NotFoundPage />
 
   return (
     <PageShell>
-      <Card className="mx-auto w-full max-w-md py-10 text-center">
-        <CardContent className="flex flex-col items-center gap-3">
-          {status === 'loading' && <p className="text-muted-foreground text-sm">Загрузка…</p>}
+      <Card className="mx-auto w-full max-w-3xl">
+        <CardContent>
+          {!product ? (
+            <div className="flex flex-col items-center gap-3 py-10">
+              {error ? (
+                <>
+                  <p className="text-destructive text-sm">Не удалось загрузить товар: {error}</p>
+                  <Button variant="outline" onClick={retry}>
+                    Повторить
+                  </Button>
+                </>
+              ) : (
+                <p className="text-muted-foreground text-sm">Загрузка…</p>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+              <ProductImage product={product} size="aspect-square w-full" iconSize="size-16" />
 
-          {status === 'error' && (
-            <>
-              <p className="text-destructive text-sm">Не удалось загрузить товар</p>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setResult(null)
-                  setAttempt((n) => n + 1)
-                }}
-              >
-                Повторить
-              </Button>
-            </>
-          )}
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-2xl font-semibold tracking-tight">{product.name}</h2>
+                  <p className="text-muted-foreground">
+                    {product.sku} · {product.category}
+                  </p>
+                </div>
+                {product.description && <p>{product.description}</p>}
 
-          {status === 'found' && (
-            <>
-              <span className="bg-muted text-muted-foreground flex size-16 items-center justify-center rounded-2xl">
-                <Package className="size-8" />
-              </span>
-              <p className="text-muted-foreground text-sm">ID товара</p>
-              <h2 className="text-4xl font-bold tracking-tight break-all">{id}</h2>
-            </>
+                <div>
+                  <p className="text-muted-foreground">Осталось на складе</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-4xl font-bold tracking-tight tabular-nums">
+                      {num(product.stock)} {product.unit}
+                    </span>
+                    <StatusBadge product={product} />
+                  </div>
+                  <p className="text-muted-foreground">
+                    Минимум: {num(product.minStock)} {product.unit}
+                  </p>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-3 border-t pt-4">
+                  <div>
+                    <dt className="text-muted-foreground">Цена</dt>
+                    <dd className="text-lg font-medium">{money(product.price)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Срок годности</dt>
+                    <dd>
+                      <ExpiryCell product={product} />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>
