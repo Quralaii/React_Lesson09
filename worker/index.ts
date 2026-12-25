@@ -1,3 +1,4 @@
+import { handleAssistant } from './assistant'
 import type { Env } from './env'
 import { handleImageDraft } from './image-draft'
 import { handleImage } from './images'
@@ -43,6 +44,10 @@ export default {
         ctx.waitUntil(hub.notify(isStock ? 'stock' : 'products'))
       }
       return response
+    }
+
+    if (url.pathname === '/api/assistant') {
+      return handleAssistant(request, env)
     }
 
     if (url.pathname === '/api/image-draft') {

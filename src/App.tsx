@@ -1,6 +1,7 @@
 import { RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { Assistant } from '@/components/dashboard/assistant'
 import { CategoryChart, MovementsChart } from '@/components/dashboard/charts'
 import { KpiCards } from '@/components/dashboard/kpi-cards'
 import { MovementDialog } from '@/components/dashboard/movement-dialog'
@@ -96,6 +97,8 @@ export default function App() {
         )}
 
         <KpiCards stats={stats} />
+
+        <Assistant />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <MovementsChart movements={data.movements} />

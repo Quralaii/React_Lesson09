@@ -67,3 +67,24 @@ export interface InventorySnapshot {
   products: Product[]
   movements: Movement[]
 }
+
+/** Одна запись журнала помощника: какая функция вызвана и что вернула. */
+export interface AssistantCall {
+  function: string
+  /** Аргументы так, как их прислала модель. */
+  arguments: unknown
+  /** Сколько товаров нашлось. Нет, если вызов не удался. */
+  found?: number
+  error?: string
+}
+
+/** Ответ POST /api/assistant. */
+export interface AssistantReply {
+  answer: string
+  /** Товары, которые нашла функция: по ним названия в ответе становятся ссылками. */
+  products: { id: string; name: string }[]
+  /** Только выполненные вызовы функции: их не больше трёх. */
+  log: AssistantCall[]
+  /** Сколько вызовов отклонено из-за лимита на вопрос. */
+  skipped: number
+}
