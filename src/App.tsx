@@ -97,12 +97,12 @@ export default function App() {
 
         <KpiCards stats={stats} />
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <MovementsChart movements={data.movements} />
           <CategoryChart products={data.products} />
         </div>
 
-        <div className="grid items-start gap-4 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
           <div className="xl:col-span-2">
             <ProductsTable
               products={data.products}
@@ -115,7 +115,7 @@ export default function App() {
               }}
             />
           </div>
-          <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-1">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-1">
             <ExpiryCard
               products={data.products}
               onWriteOff={(p) => {

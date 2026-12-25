@@ -185,6 +185,10 @@ export function ProductsTable({ products, onMove, onEdit, onRemove }: Props) {
                         {p.sku}
                         {p.description && ` · ${p.description}`}
                       </div>
+                      {/* На телефоне колонок «Категория» и «Цена» нет, показываем их здесь. */}
+                      <div className="text-muted-foreground text-xs md:hidden">
+                        {p.category} · {money(p.price)}
+                      </div>
                     </div>
                   </div>
                 </TableCell>
