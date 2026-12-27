@@ -17,7 +17,7 @@ export function ProductPage() {
   const product = data?.products.find((p) => p.id === id)
 
   // Данные загружены, а такого товара нет (или его удалили).
-  if (data && !product) return <NotFoundPage title="Товар не найден" />
+  if (data && !product) return <NotFoundPage />
 
   return (
     <PageShell>
