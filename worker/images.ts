@@ -1,6 +1,7 @@
 // GET /api/images/<id товара>: отдаёт картинку из KV.
 import { errorResponse } from './http'
 import type { ImageMeta } from './image-check'
+import { creditHeaders } from './image-credit'
 import { checkHeaders } from './image-review'
 
 export async function handleImage(request: Request, images: KVNamespace, id: string) {
@@ -21,6 +22,8 @@ export async function handleImage(request: Request, images: KVNamespace, id: str
       'X-Content-Type-Options': 'nosniff',
       // Оценка модели со зрением, если картинку уже проверяли.
       ...(found.metadata?.check && checkHeaders(found.metadata.check)),
+      // Автор, лицензия и файл, если фото из интернета.
+      ...creditHeaders(found.metadata?.credit),
     },
   })
 }

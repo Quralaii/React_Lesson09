@@ -2,10 +2,12 @@ import { useParams } from 'react-router'
 
 import { ExpiryCell } from '@/components/dashboard/products-table'
 import { PageShell } from '@/components/layout/page-shell'
+import { ImageSource } from '@/components/ImageSource'
 import { ProductImage } from '@/components/ProductImage'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { useImageCredit } from '@/hooks/use-image-credit'
 import { useWarehouse } from '@/hooks/use-warehouse'
 import { money, num } from '@/lib/format'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -15,6 +17,7 @@ export function ProductPage() {
   // Тот же хук, что у склада: остаток общий и меняется без обновления страницы.
   const { data, error, retry } = useWarehouse()
   const product = data?.products.find((p) => p.id === id)
+  const credit = useImageCredit(product)
 
   // Данные загружены, а такого товара нет (или его удалили).
   if (data && !product) return <NotFoundPage />
@@ -38,7 +41,10 @@ export function ProductPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-              <ProductImage product={product} size="aspect-square w-full" iconSize="size-16" />
+              <div className="flex flex-col gap-2">
+                <ProductImage product={product} size="aspect-square w-full" iconSize="size-16" />
+                {credit && <ImageSource credit={credit} />}
+              </div>
 
               <div className="flex flex-col gap-4">
                 <div>

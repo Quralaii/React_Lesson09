@@ -89,17 +89,26 @@ export interface AssistantReply {
   skipped: number
 }
 
-/** Под таким именем форма отправляет фото, найденное в интернете: сервер оценивает его по тем же правилам, что при поиске. */
-export const FOUND_IMAGE_NAME = 'found.jpg'
+/** Откуда взята картинка. Хранится в KV рядом с ней и показывается подписью. */
+export interface ImageCredit {
+  /** Имя файла на Wikimedia Commons, например «Orange juice 1.jpg». Ссылку на страницу файла строит commonsUrl. */
+  file: string
+  author?: string
+  /** Например «CC BY-SA 4.0». */
+  license?: string
+  /** Фото потом обработала модель (фон и свет): лицензии Creative Commons просят отмечать изменения. */
+  edited?: boolean
+}
+
+/** Страница файла на Commons: там автор и условия использования. Адрес всегда на commons.wikimedia.org. */
+export const commonsUrl = (file: string) =>
+  `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}`
 
 /** Одно фото из Wikimedia Commons с оценкой модели. */
 export interface WebImageCandidate {
-  /** Название файла без «File:» и расширения. */
+  /** Название файла без расширения: для подписи в сетке. */
   title: string
-  /** Страница файла на Commons: там автор и условия использования. */
-  page: string
-  /** Лицензия, например «CC BY-SA 4.0». */
-  license?: string
+  credit: ImageCredit
   /** Уменьшенная копия как data: URL. */
   src: string
   check: ImageCheck

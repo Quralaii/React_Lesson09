@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import type { NewProduct, ProductChanges } from '@/hooks/use-warehouse'
+import type { ImageUpload, NewProduct, ProductChanges } from '@/hooks/use-warehouse'
 import { CATEGORIES, type Category, type ColorId, type Product } from '../../../shared/types'
 import { ColorPicker } from './color-picker'
 import { FilterSelect, type Option } from './filter-select'
@@ -72,7 +72,7 @@ function ProductForm({
   onCancel,
 }: {
   product?: Product
-  onSubmit: (p: NewProduct, image?: Blob) => Promise<boolean>
+  onSubmit: (p: NewProduct, image?: ImageUpload) => Promise<boolean>
   onCancel: () => void
 }) {
   const [name, setName] = useState(product?.name ?? '')
@@ -138,7 +138,7 @@ function ProductForm({
           ...(expiryDate && { expiryDate }),
           ...(color && { color }),
         }
-        const ok = await onSubmit(fields, image?.blob)
+        const ok = await onSubmit(fields, image ?? undefined)
         // При успехе диалог закрывается, при ошибке форма остаётся заполненной.
         if (!ok) {
           setSaving(false)
@@ -250,7 +250,7 @@ function ProductForm({
 export function AddProductDialog({
   onAdd,
 }: {
-  onAdd: (p: NewProduct, image?: Blob) => Promise<boolean>
+  onAdd: (p: NewProduct, image?: ImageUpload) => Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -280,7 +280,7 @@ export function EditProductDialog({
   onClose,
 }: {
   product: Product | null
-  onSave: (id: string, changes: ProductChanges, image?: Blob) => Promise<boolean>
+  onSave: (id: string, changes: ProductChanges, image?: ImageUpload) => Promise<boolean>
   onClose: () => void
 }) {
   return (

@@ -4,9 +4,10 @@
 //   PUT /api/products/<id>       изменить
 // Если у товара новая картинка, POST и PUT принимают форму: поле product (JSON) и файл image.
 //   DELETE /api/products/<id>    удалить (помечается в базе, не стирается)
-import { CATEGORIES, COLORS, type Product } from '../shared/types'
+import { CATEGORIES, COLORS, type ImageCredit, type Product } from '../shared/types'
 import type { Env } from './env'
 import { errorResponse, jsonResponse } from './http'
+import { fitMetadata, parseCredit } from './image-credit'
 import { readImage } from './image-file'
 import type { ImageMeta } from './image-check'
 import { reviewImage, toCheck } from './image-review'
@@ -93,7 +94,7 @@ function parseProduct(body: unknown): Fields | null {
 
 type Image = NonNullable<Awaited<ReturnType<typeof readImage>>>
 
-async function readBody(request: Request): Promise<{ p: Fields; image?: Image } | null> {
+async function readBody(request: Request): Promise<{ p: Fields; image?: Image; credit?: ImageCredit } | null> {
   try {
     if (!request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
       const p = parseProduct(await request.json())
@@ -102,7 +103,9 @@ async function readBody(request: Request): Promise<{ p: Fields; image?: Image } 
     const form = await request.formData()
     const p = parseProduct(JSON.parse(String(form.get('product'))))
     const image = await readImage(form.get('image'))
-    return p && image && { p, image }
+    // Подпись нужна только вместе с картинкой, которую она описывает.
+    const credit = parseCredit(JSON.parse(String(form.get('credit') ?? 'null')))
+    return p && image && { p, image, ...(credit && { credit }) }
   } catch {
     return null
   }
@@ -115,11 +118,17 @@ async function storeImage(
   id: string,
   image: Image,
   subject: { name: string; category: string; description?: string },
+  credit?: ImageCredit,
 ): Promise<number> {
   const version = Date.now()
-  const review = await reviewImage(env, image.bytes, image.type, { subject, found: image.found })
-  const metadata: ImageMeta = { type: image.type, ...(review && { check: toCheck(review, 1) }) }
-  await env.PRODUCT_IMAGES.put(`${id}.${version}`, image.bytes, { metadata })
+  // Фото из интернета оцениваем по тем же правилам, что при поиске.
+  const review = await reviewImage(env, image.bytes, image.type, { subject, found: !!credit })
+  const metadata: ImageMeta = {
+    type: image.type,
+    ...(review && { check: toCheck(review, 1) }),
+    ...(credit && { credit }),
+  }
+  await env.PRODUCT_IMAGES.put(`${id}.${version}`, image.bytes, { metadata: fitMetadata(metadata) })
   return version
 }
 
@@ -129,11 +138,11 @@ const selectOne = (db: D1Database, id: string) =>
 async function addProduct(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request)
   if (!body || body.p.stock === undefined) return errorResponse(400, 'Проверьте поля товара')
-  const { p, image } = body
+  const { p, image, credit } = body
 
   const id = crypto.randomUUID()
   // Картинку пишем до товара: когда его увидят другие устройства, она уже в KV.
-  const version = image ? await storeImage(env, id, image, p) : 0
+  const version = image ? await storeImage(env, id, image, p, credit) : 0
   const db = env.DB
   // batch выполняется одной транзакцией: товар и его остаток появляются вместе.
   const results = await db.batch<ProductRow>([
@@ -168,13 +177,13 @@ async function addProduct(request: Request, env: Env): Promise<Response> {
 async function updateProduct(request: Request, env: Env, id: string): Promise<Response> {
   const body = await readBody(request)
   if (!body) return errorResponse(400, 'Проверьте поля товара')
-  const { p, image } = body
+  const { p, image, credit } = body
 
   const db = env.DB
   const old = await selectOne(db, id).first<ProductRow>()
   if (!old) return errorResponse(404, 'Товар не найден')
 
-  const version = image ? await storeImage(env, id, image, p) : old.imageVersion
+  const version = image ? await storeImage(env, id, image, p, credit) : old.imageVersion
 
   const results = await db.batch<ProductRow>([
     db

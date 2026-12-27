@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type {
+  ImageCredit,
   InventorySnapshot,
   MovementType,
   Product,
@@ -79,12 +80,19 @@ export type NewProduct = Omit<Product, 'id' | 'sku' | 'imageVersion'>
 /** Изменения товара: остаток передаём, только если его поменяли. */
 export type ProductChanges = Omit<NewProduct, 'stock'> & { stock?: number }
 
-/** Поля товара как есть, а с картинкой — формой: product (JSON) и image. */
-function productBody(fields: object, image?: Blob) {
+/** Новая картинка товара и, если она из интернета, подпись к ней. */
+export interface ImageUpload {
+  blob: Blob
+  credit?: ImageCredit
+}
+
+/** Поля товара как есть, а с картинкой — формой: product (JSON), image и credit. */
+function productBody(fields: object, image?: ImageUpload) {
   if (!image) return fields
   const form = new FormData()
   form.append('product', JSON.stringify(fields))
-  form.append('image', image, image instanceof File ? image.name : 'image.jpg')
+  form.append('image', image.blob, 'image.jpg')
+  if (image.credit) form.append('credit', JSON.stringify(image.credit))
   return form
 }
 
@@ -277,7 +285,7 @@ export function useWarehouse() {
 
   // Новый товар сохраняется в общей базе. Возвращает false, если сохранить не удалось.
   const addProduct = useCallback(
-    async (input: NewProduct, image?: Blob): Promise<boolean> => {
+    async (input: NewProduct, image?: ImageUpload): Promise<boolean> => {
       writes.current++
       try {
         const product = await requestJson<Product>('/api/products', productBody(input, image))
@@ -296,7 +304,7 @@ export function useWarehouse() {
   )
 
   const updateProduct = useCallback(
-    async (id: string, changes: ProductChanges, image?: Blob): Promise<boolean> => {
+    async (id: string, changes: ProductChanges, image?: ImageUpload): Promise<boolean> => {
       const before = shared?.[id]
       writes.current++
       try {

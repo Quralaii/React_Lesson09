@@ -1,7 +1,5 @@
 // Проверка присланных картинок: тип определяем по первым байтам, а не по названию файла.
 
-import { FOUND_IMAGE_NAME } from '../shared/types'
-
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
 export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp'
@@ -22,6 +20,5 @@ export async function readImage(value: unknown) {
   if (!(value instanceof Blob) || value.size === 0 || value.size > MAX_IMAGE_BYTES) return null
   const bytes = new Uint8Array(await value.arrayBuffer())
   const type = sniffImage(bytes)
-  // Имя файла говорит, что фото нашли в интернете.
-  return type ? { bytes, type, found: value instanceof File && value.name === FOUND_IMAGE_NAME } : null
+  return type ? { bytes, type } : null
 }

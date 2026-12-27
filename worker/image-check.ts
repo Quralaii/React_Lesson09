@@ -1,15 +1,18 @@
 // POST /api/image-check { "id": "..." }: модель со зрением оценивает уже сохранённую картинку товара.
 // Оценка записывается в метаданные картинки в KV, дальше её отдаёт /api/images в заголовках.
-import type { ImageCheck } from '../shared/types'
+import type { ImageCheck, ImageCredit } from '../shared/types'
 import type { Env } from './env'
 import { CHECK_LIMIT, takeAttempt } from './generate-image'
 import { errorResponse, jsonResponse } from './http'
+import { fitMetadata } from './image-credit'
 import { sniffImage } from './image-file'
 import { reviewImage, toCheck } from './image-review'
 
 export interface ImageMeta {
   type?: string
   check?: ImageCheck
+  /** Откуда фото, если оно найдено в интернете. */
+  credit?: ImageCredit
 }
 
 interface Row {
@@ -48,6 +51,7 @@ export async function handleImageCheck(request: Request, env: Env): Promise<Resp
   }
 
   const review = await reviewImage(env, bytes, type, {
+    found: !!stored.metadata?.credit,
     subject: {
       name: product.name,
       category: product.category,
@@ -57,6 +61,8 @@ export async function handleImageCheck(request: Request, env: Env): Promise<Resp
   if (!review) return errorResponse(502, 'Модель не смогла проверить картинку. Попробуйте ещё раз.')
 
   const check = toCheck(review, 1)
-  await env.PRODUCT_IMAGES.put(key, bytes, { metadata: { type, check } satisfies ImageMeta })
+  // Подпись остаётся: меняется только оценка.
+  const metadata: ImageMeta = { ...stored.metadata, type, check }
+  await env.PRODUCT_IMAGES.put(key, bytes, { metadata: fitMetadata(metadata) })
   return jsonResponse({ check })
 }

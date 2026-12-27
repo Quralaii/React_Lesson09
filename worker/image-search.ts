@@ -2,10 +2,11 @@
 // 1) модель переводит название в короткий английский запрос; 2) Commons отдаёт до 5 фото (ключ не нужен);
 // 3) модель со зрением оценивает каждое, лучшее выбирается. Ничего не сохраняется: выбор делают в редакторе.
 import { CATEGORIES } from '../shared/types'
-import type { ImageCheck, WebImageCandidate, WebImageSearch } from '../shared/types'
+import type { ImageCheck, ImageCredit, WebImageCandidate, WebImageSearch } from '../shared/types'
 import type { Env } from './env'
 import { DAILY_LIMIT, takeAttempt, toEnglish, withoutWeight } from './generate-image'
 import { errorResponse, jsonResponse } from './http'
+import { creditFromCommons } from './image-credit'
 import { sniffImage } from './image-file'
 import { dataUrl, rank, type Review, reviewImage, toCheck } from './image-review'
 
@@ -54,9 +55,9 @@ async function englishQuery(env: Env, name: string): Promise<string> {
 }
 
 interface Photo {
-  title: string
-  page: string
-  license?: string
+  /** Имя файла на Commons с расширением. */
+  file: string
+  credit: ImageCredit
   thumb: string
 }
 
@@ -65,11 +66,10 @@ interface CommonsPage {
   title?: string
   imageinfo?: {
     thumburl?: string
-    descriptionurl?: string
     mime?: string
     width?: number
     height?: number
-    extmetadata?: { LicenseShortName?: { value?: string } }
+    extmetadata?: { LicenseShortName?: { value?: string }; Artist?: { value?: string } }
   }[]
 }
 
@@ -113,7 +113,7 @@ async function commonsPhotos(generator: Record<string, string>): Promise<Photo[]
     prop: 'imageinfo',
     iiprop: 'url|mime|size|extmetadata',
     iiurlwidth: String(THUMB_WIDTH),
-    iiextmetadatafilter: 'LicenseShortName',
+    iiextmetadatafilter: 'LicenseShortName|Artist',
   })
   return (await askCommons(params))
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
@@ -122,16 +122,12 @@ async function commonsPhotos(generator: Record<string, string>): Promise<Photo[]
       if (!info || !page.title) return []
       // Адреса берём только у Wikimedia: данные из ответа API — не повод ходить куда попало.
       if (!isHttps(info.thumburl, 'upload.wikimedia.org', 'thumb.wikimedia.org')) return []
-      if (!isHttps(info.descriptionurl, 'commons.wikimedia.org')) return []
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(info.mime ?? '')) return []
       if ((info.width ?? 0) < 200 || (info.height ?? 0) < 200) return []
+      const file = page.title.replace(/^File:/, '').replace(/_/g, ' ')
+      const { Artist, LicenseShortName } = info.extmetadata ?? {}
       return [
-        {
-          title: page.title.replace(/^File:/, '').replace(/\.\w{3,4}$/, '').replace(/_/g, ' ').slice(0, 120),
-          page: info.descriptionurl,
-          license: info.extmetadata?.LicenseShortName?.value?.slice(0, 60),
-          thumb: info.thumburl,
-        },
+        { file, credit: creditFromCommons(file, Artist?.value, LicenseShortName?.value), thumb: info.thumburl },
       ]
     })
 }
@@ -181,7 +177,7 @@ async function lookup(query: string): Promise<Photo[]> {
 /** Commons находит файлы и по описанию, и по случайным совпадениям. Берём те, у которых слова запроса есть в названии. */
 function bestTitles(photos: Photo[], query: string): Photo[] {
   const words = query.split(' ')
-  const hits = (p: Photo) => words.filter((w) => p.title.toLowerCase().includes(w)).length
+  const hits = (p: Photo) => words.filter((w) => p.file.toLowerCase().includes(w)).length
   // Сортировка стабильная: при равенстве остаётся порядок Commons.
   return [...photos].sort((a, b) => hits(b) - hits(a)).slice(0, MAX_PHOTOS)
 }
@@ -213,13 +209,7 @@ async function findImages(
 
   const candidates: WebImageCandidate[] = photos.map(({ photo, bytes, type }, i) => {
     const check: ImageCheck = toCheck(reviews[i], 1)
-    return {
-      title: photo.title,
-      page: photo.page,
-      ...(photo.license && { license: photo.license }),
-      src: dataUrl(bytes, type),
-      check,
-    }
+    return { title: photo.file.replace(/\.\w{3,4}$/, '').slice(0, 120), credit: photo.credit, src: dataUrl(bytes, type), check }
   })
 
   // Лучшее из подошедших; при равенстве выше то, что Commons считает более подходящим (оно раньше).
