@@ -2,6 +2,7 @@ import { handleAssistant } from './assistant'
 import type { Env } from './env'
 import { handleImageCheck } from './image-check'
 import { handleImageDraft } from './image-draft'
+import { handleImageSearch } from './image-search'
 import { handleImage } from './images'
 import { handleProducts } from './products'
 import { buildSeed } from './seed'
@@ -53,6 +54,10 @@ export default {
 
     if (url.pathname === '/api/image-check') {
       return handleImageCheck(request, env)
+    }
+
+    if (url.pathname === '/api/image-search') {
+      return handleImageSearch(request, env)
     }
 
     if (url.pathname === '/api/image-draft') {

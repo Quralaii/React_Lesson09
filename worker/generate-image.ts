@@ -49,7 +49,7 @@ function decode(image: string | undefined) {
 }
 
 // Модель картинок плохо понимает русский, поэтому тексты сначала переводим.
-async function toEnglish(env: Env, text: string) {
+export async function toEnglish(env: Env, text: string) {
   const translation = await env.AI.run('@cf/meta/m2m100-1.2b', {
     text,
     source_lang: 'ru',
@@ -59,7 +59,7 @@ async function toEnglish(env: Env, text: string) {
 }
 
 // Вес и объём убираем: цифры в запросе модель рисует на упаковке.
-const withoutWeight = (name: string) =>
+export const withoutWeight = (name: string) =>
   name.replace(/\d+([.,]\d+)?\s*(%|кг|г|мл|л|шт)(?![а-яё])/gi, '').trim() || name
 
 /** Gemma описывает упаковку товара по-английски: так рисующая модель понимает запрос точнее, чем по переводу. */

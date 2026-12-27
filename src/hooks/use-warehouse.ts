@@ -84,7 +84,7 @@ function productBody(fields: object, image?: Blob) {
   if (!image) return fields
   const form = new FormData()
   form.append('product', JSON.stringify(fields))
-  form.append('image', image, 'image.jpg')
+  form.append('image', image, image instanceof File ? image.name : 'image.jpg')
   return form
 }
 

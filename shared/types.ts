@@ -89,6 +89,31 @@ export interface AssistantReply {
   skipped: number
 }
 
+/** Под таким именем форма отправляет фото, найденное в интернете: сервер оценивает его по тем же правилам, что при поиске. */
+export const FOUND_IMAGE_NAME = 'found.jpg'
+
+/** Одно фото из Wikimedia Commons с оценкой модели. */
+export interface WebImageCandidate {
+  /** Название файла без «File:» и расширения. */
+  title: string
+  /** Страница файла на Commons: там автор и условия использования. */
+  page: string
+  /** Лицензия, например «CC BY-SA 4.0». */
+  license?: string
+  /** Уменьшенная копия как data: URL. */
+  src: string
+  check: ImageCheck
+}
+
+/** Ответ POST /api/image-search. */
+export interface WebImageSearch {
+  /** Английский запрос, который составила модель. */
+  query: string
+  candidates: WebImageCandidate[]
+  /** Номер лучшего фото среди candidates. null — ни одно не подошло. */
+  chosen: number | null
+}
+
 /** Результат проверки картинки моделью со зрением. */
 export interface ImageCheck {
   /** ok — подходит, weak — лучшее из попыток, но с замечаниями, skipped — проверить не удалось. */

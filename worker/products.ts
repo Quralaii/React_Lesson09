@@ -117,7 +117,7 @@ async function storeImage(
   subject: { name: string; category: string; description?: string },
 ): Promise<number> {
   const version = Date.now()
-  const review = await reviewImage(env, image.bytes, image.type, { subject })
+  const review = await reviewImage(env, image.bytes, image.type, { subject, found: image.found })
   const metadata: ImageMeta = { type: image.type, ...(review && { check: toCheck(review, 1) }) }
   await env.PRODUCT_IMAGES.put(`${id}.${version}`, image.bytes, { metadata })
   return version
