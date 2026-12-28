@@ -50,6 +50,7 @@ export function ProductPage() {
                   <p className="text-muted-foreground">
                     {product.sku} · {product.category}
                   </p>
+                  <p className="text-muted-foreground text-xs break-all">ID: {product.id}</p>
                 </div>
                 {product.description && <p>{product.description}</p>}
 
