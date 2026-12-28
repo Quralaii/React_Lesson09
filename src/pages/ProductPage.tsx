@@ -8,19 +8,17 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useImageCredit } from '@/hooks/use-image-credit'
-import { useWarehouse } from '@/hooks/use-warehouse'
+import { useProduct } from '@/hooks/useProduct'
 import { money, num } from '@/lib/format'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export function ProductPage() {
   const { id } = useParams()
-  // Тот же хук, что у склада: остаток общий и меняется без обновления страницы.
-  const { data, error, retry } = useWarehouse()
-  const product = data?.products.find((p) => p.id === id)
+  const { product, loading, error, retry } = useProduct(id)
   const credit = useImageCredit(product)
 
   // Данные загружены, а такого товара нет (или его удалили).
-  if (data && !product) return <NotFoundPage />
+  if (!loading && !product) return <NotFoundPage />
 
   return (
     <PageShell>
