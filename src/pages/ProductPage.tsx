@@ -1,11 +1,13 @@
-import { useParams } from 'react-router'
+import { ArrowRight } from 'lucide-react'
+import { useEffect } from 'react'
+import { Link, useParams } from 'react-router'
 
 import { ExpiryCell } from '@/components/dashboard/products-table'
 import { PageShell } from '@/components/layout/page-shell'
 import { ImageSource } from '@/components/ImageSource'
 import { ProductImage } from '@/components/ProductImage'
 import { StatusBadge } from '@/components/StatusBadge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useImageCredit } from '@/hooks/use-image-credit'
 import { useProduct } from '@/hooks/useProduct'
@@ -14,14 +16,36 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export function ProductPage() {
   const { id } = useParams()
-  const { product, loading, error, retry } = useProduct(id)
+  const { product, next, loading, error, retry } = useProduct(id)
   const credit = useImageCredit(product)
+
+  // Название товара в заголовке вкладки. Следим за name, а не за id: при первом показе
+  // страницы товар ещё не загружен, и эффект с [id] не дождался бы его.
+  // Уходя со страницы, возвращаем прежний заголовок, иначе название останется на вкладке списка.
+  const name = product?.name
+  useEffect(() => {
+    if (!name) return // товар ещё не загружен
+    const previous = document.title
+    document.title = name
+    return () => {
+      document.title = previous
+    }
+  }, [name])
 
   // Данные загружены, а такого товара нет (или его удалили).
   if (!loading && !product) return <NotFoundPage />
 
   return (
-    <PageShell>
+    <PageShell
+      actions={
+        next && (
+          <Link to={`/product/${next.id}`} className={buttonVariants({ variant: 'outline' })}>
+            Следующий товар
+            <ArrowRight className="size-4" />
+          </Link>
+        )
+      }
+    >
       <Card className="mx-auto w-full max-w-3xl">
         <CardContent>
           {!product ? (
